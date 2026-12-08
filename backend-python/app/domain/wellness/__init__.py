@@ -1,0 +1,1 @@
+"""Wellness Bounded Context (KAWSAY)."""
