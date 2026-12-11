@@ -20,7 +20,7 @@ from app.domain.communication.entities import (
     CareRequestType,
     TimelineEvent,
 )
-from app.domain.gamification.entities import (
+from app.domain.wellness.gamification.entities import (
     BadgeMedal,
     CalmPoints,
     GamificationProfile,

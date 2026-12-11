@@ -9,7 +9,7 @@ from app.domain.communication.entities import (
     CareRequestStatus,
     TimelineEvent,
 )
-from app.domain.gamification.entities import GamificationProfile
+from app.domain.wellness.gamification.entities import GamificationProfile
 from app.domain.identity.entities import Caregiver, Carrier, LopdpConsent
 from app.domain.safety.entities import (
     GeofenceZone,

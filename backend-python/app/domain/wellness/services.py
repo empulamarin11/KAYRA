@@ -113,3 +113,17 @@ class WellnessDomainService:
             latest_resting_hr=round(resting_hr_bpm, 1),
             latest_mobility_score=round(mobility_score, 1),
         )
+
+
+class CalculadorCalma:
+    """Reglas puras de recompensa positiva del contexto Kawsay."""
+
+    @staticmethod
+    def puntos_por_actividad(check_in: bool = False, rutina_completada: bool = False) -> int:
+        return (20 if check_in else 0) + (40 if rutina_completada else 0)
+
+    @staticmethod
+    def completar_rutina(perfil: "PerfilBienestar", rutina: "RutinaRespiracion") -> int:
+        rutina.completada = True
+        perfil.sumar_puntos_calma(40)
+        return perfil.puntos_calma

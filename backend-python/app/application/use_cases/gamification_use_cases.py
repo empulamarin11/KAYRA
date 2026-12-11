@@ -9,7 +9,7 @@ from app.application.ports.repositories import (
     IdentityRepositoryPort,
 )
 from app.domain.communication.entities import TimelineEvent
-from app.domain.gamification.services import GamificationDomainService
+from app.domain.wellness.gamification.services import GamificationDomainService
 
 
 class GamificationUseCases:

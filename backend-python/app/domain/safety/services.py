@@ -147,3 +147,11 @@ class SafetyDomainService:
         watchdog.sms_fallback_sent = False
         watchdog.sms_fallback_message = None
         return None
+
+
+class EvaluadorWatchdog:
+    """Servicio puro para decidir continuidad sobre el agregado Rikuy."""
+
+    @staticmethod
+    def evaluar(capsula: "CapsulaIoT", ahora: datetime | None = None) -> bool:
+        return capsula.watchdog_activado(ahora)

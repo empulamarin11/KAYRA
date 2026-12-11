@@ -9,7 +9,7 @@ from app.application.ports.repositories import (
     SafetyRepositoryPort,
     WellnessRepositoryPort,
 )
-from app.domain.gamification.entities import (
+from app.domain.wellness.gamification.entities import (
     BadgeMedal,
     CalmPoints,
     GamificationProfile,

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from app.domain.communication.entities import TimelineEvent
-from app.domain.gamification.entities import (
+from app.domain.wellness.gamification.entities import (
     BadgeMedal,
     CalmPoints,
     GamificationProfile,

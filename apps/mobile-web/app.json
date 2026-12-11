@@ -4,6 +4,9 @@
     "slug": "kayra-mobile-web",
     "scheme": "kayra",
     "version": "1.0.0",
+    "experiments": {
+      "typedRoutes": false
+    },
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -26,7 +29,8 @@
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-font"
+      "expo-font",
+      "expo-status-bar"
     ]
   }
 }
