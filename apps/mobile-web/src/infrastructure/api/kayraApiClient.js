@@ -8,14 +8,19 @@ function resolveBackendBaseUrl() {
         const host = window.location.hostname || '127.0.0.1';
         return `http://${host}:8000`;
     }
-    // For Expo Go on physical device, infer Metro debugger host IP
-    const hostUri = Constants.expoConfig?.hostUri ||
-        Constants.manifest2?.extra?.expoGo?.debuggerHost ||
-        '';
-    if (hostUri) {
-        const ip = hostUri.split(':')[0];
-        if (ip)
-            return `http://${ip}:8000`;
+    // Expo Go serves hostUri as host:port. Use its host with the backend port,
+    // not Metro's port; this works for physical devices on the same LAN.
+    const hostCandidates = [
+        Constants.expoConfig?.hostUri,
+        Constants.manifest2?.extra?.expoGo?.debuggerHost,
+        Constants.manifest?.debuggerHost,
+    ];
+    for (const candidate of hostCandidates) {
+        if (typeof candidate !== 'string' || !candidate.trim()) continue;
+        const normalized = candidate.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0];
+        const ipv6Host = normalized.match(/^\[([^\]]+)\]/)?.[1];
+        const host = ipv6Host || normalized.split(':')[0];
+        if (host) return `http://${ipv6Host ? `[${host}]` : host}:8000`;
     }
     return Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000';
 }

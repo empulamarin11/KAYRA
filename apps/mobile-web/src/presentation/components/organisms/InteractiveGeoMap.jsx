@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop, Text as SvgText, } from 'react-native-svg';
 import { MapPin, ShieldCheck, AlertTriangle } from 'lucide-react-native';
-import { evaluateGeofenceRisk } from '../../../domain/rules.js';
+import { evaluarRiesgoGeocerca } from '../../../domain/safety/services.js';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { BadgePill } from '../atoms/BadgePill.jsx';
 import { CardSurface } from '../atoms/CardSurface.jsx';
@@ -13,7 +13,7 @@ import { Typography } from '../atoms/Typography.jsx';
  */
 export const InteractiveGeoMap = ({ telemetry, geofences, watchdogStatus, carrierName = 'Camila', }) => {
     const [selectedZone, setSelectedZone] = useState(null);
-    const risk = evaluateGeofenceRisk(telemetry.latitude, telemetry.longitude, geofences);
+    const risk = evaluarRiesgoGeocerca(telemetry.latitude, telemetry.longitude, geofences);
     // Project Quito demo coordinates onto 360x220 SVG viewport
     const projectPoint = (lat, lon) => {
         const minLat = -0.194;
@@ -75,7 +75,7 @@ export const InteractiveGeoMap = ({ telemetry, geofences, watchdogStatus, carrie
             const isDanger = zone.risk_level === 'dangerous';
             const radiusPx = Math.max(28, Math.min(54, zone.radius_meters / 12));
             return (<React.Fragment key={zone.zone_id}>
-                <Circle cx={p.x} cy={p.y} r={radiusPx} fill={isDanger ? 'url(#dangerZoneGrad)' : 'url(#safeZoneGrad)'} stroke={isDanger ? '#F59E0B' : '#10B981'} strokeWidth="1.8" strokeDasharray={isDanger ? '5 4' : undefined} onPress={() => setSelectedZone(zone)}/>
+                <Circle cx={p.x} cy={p.y} r={radiusPx} fill={isDanger ? 'url(#dangerZoneGrad)' : 'url(#safeZoneGrad)'} stroke={isDanger ? '#F59E0B' : '#10B981'} strokeWidth="1.8" strokeDasharray={isDanger ? '5 4' : undefined}/>
                 <SvgText x={p.x} y={p.y + radiusPx + 11} fontSize="9.5" fontWeight="600" fill={isDanger ? '#B45309' : '#047857'} textAnchor="middle">
                   {zone.name.split('·')[0].trim()}
                 </SvgText>
@@ -100,6 +100,27 @@ export const InteractiveGeoMap = ({ telemetry, geofences, watchdogStatus, carrie
             {carrierName} · {telemetry.heart_rate_bpm} lpm
           </SvgText>
         </Svg>
+      </View>
+
+      <View style={styles.zoneSelector} accessibilityLabel="Seleccionar geocerca">
+        {geofences.map((zone) => {
+            const selected = selectedZone?.zone_id === zone.zone_id;
+            const danger = zone.risk_level === 'dangerous';
+            return (
+              <Pressable
+                key={zone.zone_id}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => setSelectedZone(zone)}
+                style={[styles.zoneButton, selected && styles.zoneButtonSelected]}
+              >
+                <View style={[styles.zoneButtonDot, { backgroundColor: danger ? colors.warmAmber : colors.vitalEmerald }]} />
+                <Typography variant="micro" color={colors.nightSlate}>
+                  {zone.name}
+                </Typography>
+              </Pressable>
+            );
+        })}
       </View>
 
       <View style={styles.legendRow}>
@@ -157,6 +178,31 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: '#CCFBF1',
+    },
+    zoneSelector: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.xs,
+    },
+    zoneButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xs,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.borderLight,
+        backgroundColor: colors.surface,
+    },
+    zoneButtonSelected: {
+        borderColor: colors.primaryTeal,
+        backgroundColor: colors.mintTint,
+    },
+    zoneButtonDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
     },
     legendRow: {
         flexDirection: 'row',

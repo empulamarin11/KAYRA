@@ -2,9 +2,9 @@
 
 > *"Cuidamos la vida, adentro y afuera"*
 
-![React Native](https://img.shields.io/badge/React%20Native-0.88.1-61DAFB?style=for-the-badge&logo=react&logoColor=0B2926)
-![Expo SDK](https://img.shields.io/badge/Expo%20SDK-~58.1.1-000020?style=for-the-badge&logo=expo&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-~6.0.3-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![React Native](https://img.shields.io/badge/React%20Native-0.88.2-61DAFB?style=for-the-badge&logo=react&logoColor=0B2926)
+![Expo SDK](https://img.shields.io/badge/Expo%20SDK-~58.1.2-000020?style=for-the-badge&logo=expo&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-Puro%20(.js%20%2F%20.jsx)-F7DF1E?style=for-the-badge&logo=javascript&logoColor=0B2926)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.13-0F766E?style=for-the-badge&logo=fastapi&logoColor=white)
 ![Arquitectura](https://img.shields.io/badge/Arquitectura-Hexagonal%20%2B%20DDD-10B981?style=for-the-badge)
 ![Tests](https://img.shields.io/badge/Pytest-Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)
@@ -17,28 +17,50 @@
 
 ### 🛡️ Rikuy — Protección Física y Continuidad en Exteriores
 - **Geocercas por distancia Haversine:** Evaluación continua entre Zonas Seguras (verde) y Sectores de Precaución/Peligrosos (ámbar) sobre un mapa vectorial interactivo (`InteractiveGeoMap` en `react-native-svg`, compatible sin claves externas en Expo Go y Web).
-- **Watchdog de 60 segundos (`HeartbeatWatchdog`):** Monitoreo de latido continuo; si la señal se interrumpe por más de 60 s, se activa la barra ámbar con la última ubicación guardada y respaldo automático de mensaje SMS.
+- **Watchdog de 60 segundos (`WatchdogContinuidad`):** Monitoreo de latido continuo; si la señal se interrumpe por más de 60 s, se activa la barra ámbar con la última ubicación guardada y respaldo automático de mensaje SMS.
 - **Detección de caídas (`> 2.6G`) y botón físico:** Procesamiento de lecturas del sensor **MPU-6050** y pulsador en la cápsula **ESP32-C3**, disparando un modal Coral con cuenta regresiva de **25 segundos** y escalamiento directo a **ECU 911**.
 - **Modo Silencioso Discreto (`StealthCalculatorOverlay`):** Camufla la aplicación como una calculadora funcional estándar. Mantener presionado `=` durante **3 segundos** regresa a la vista de Ruta; ingresar `911` + `=` envía una solicitud prioritaria silenciosa.
 
 ### 🌱 Kawsay — Bienestar Conductual y Emocional Preventivo
 - **Check-in emocional diario:** Selección rápida (*Tranquila*, *Con energía*, *Cansada*, *Quiero hablar*) que sincroniza al instante con el familiar cuidador y otorga **`+20 Puntos de Calma`**.
-- **Línea base móvil de 7 días (`KawsayBaseline`):** Cálculo estadístico en backend con **NumPy** (Z-score + similitud coseno sobre sueño, pulso en reposo y movilidad). Ante desviaciones sostenidas (p. ej. 48 h de insomnio + aislamiento), sugiere acompañamiento afectivo y derivación a la **Línea 171 · Opción 6 (Apoyo Psicológico MSP Ecuador)**.
-- **Gamificación positiva sin penalizaciones (`CalmPoints` & `WeeklyChest`):** Racha diaria, sesión interactiva de respiración guiada (**Inhala 4s · Exhala 6s**, `+40 pts` e insignia *Maestro del Respiro*) y apertura del **Cofre Semanal** al alcanzar **300 pts**.
+- **Línea base móvil de 7 días (`LineaBase7Dias`):** Cálculo estadístico en backend con **NumPy** (Z-score + similitud coseno sobre sueño, pulso en reposo y movilidad). Ante desviaciones sostenidas (p. ej. 48 h de insomnio + aislamiento), sugiere acompañamiento afectivo y derivación a la **Línea 171 · Opción 6 (Apoyo Psicológico MSP Ecuador)**.
+- **Gamificación positiva sin penalizaciones (`PerfilBienestar` y `CofreSemanal`):** Racha diaria, sesión interactiva de respiración guiada (**Inhala 4s · Exhala 6s**, `+40 pts` e insignia *Maestro del Respiro*) y apertura del **Cofre Semanal** al alcanzar **300 pts**.
 
 ---
 
 ## 2. Arquitectura y Metodología
 
-### 🧭 Domain-Driven Design (DDD) — 5 Contextos Delimitados
+### 🧭 Diseño Estratégico DDD — 5 Contextos Delimitados
 
-Tanto el backend (`backend-python/app/domain/`) como la aplicación cliente (`apps/mobile-web/src/domain/`) implementan el Lenguaje Ubicuo (`Carrier`, `Caregiver`, `HeartbeatWatchdog`, `KawsayBaseline`, `AffectionTouch`, `CalmPoints`, `WeeklyChest`, `LopdpConsent`) organizado en 5 Contextos Delimitados:
+El cliente (`apps/mobile-web/src/domain/`, JavaScript puro) y el backend (`backend-python/app/domain/`, Python) comparten un Lenguaje Ubicuo en español. Los límites de contexto son:
 
-1. **`identity`:** Registro en 3 pasos, acceso demo, roles (`carrier` / `caregiver`), identificadores únicos (`RKY-XXXX`, `FAM-XXXX`) y consentimiento revocable `LopdpConsent`.
-2. **`safety` (RIKUY):** Ingesta de telemetría IoT (`MAX30102`, `MPU-6050`, botón físico), evaluación de geocercas Haversine, `HeartbeatWatchdog` de 60 s y alertas con cuenta regresiva.
-3. **`wellness` (KAWSAY):** Construcción de línea base de 7 días con NumPy, detección de desviación (Z-score + similitud coseno), check-ins emocionales y derivación a Línea 171 (Op. 6).
-4. **`gamification`:** Acumulación positiva de `CalmPoints`, racha de cuidado, medallas (`BadgeMedal`) y desbloqueo/apertura del `WeeklyChest` al llegar a 300 pts.
-5. **`communication`:** Sincronización bidireccional en tiempo real vía WebSocket/REST entre `RKY-7429` y `FAM-3018` (*"Mamá, necesito hablar"*, *"Mamá, voy por acá · Acompáñeme"* y *"Toque de cariño"* con vibración háptica).
+1. **`identity` — Soporte:** Portadora, Cuidadora, vinculación familiar y consentimiento revocable por finalidad.
+2. **`safety` / Rikuy — Core:** cápsula IoT, telemetría biométrica, geocercas, watchdog, continuidad y alertas.
+3. **`communication` — Core:** solicitudes de cuidado y comunicación afectiva multimodal.
+4. **`wellness` / Kawsay — Core:** línea base, estado emocional, rutinas de calma y recompensas. La gamificación pertenece a este contexto; no es un sexto contexto delimitado.
+5. **`assistant` — Soporte:** accesibilidad y comandos de AsistenteOkeyKayra.
+
+**Subdominios:** Core (`safety`, `communication`, `wellness`); Soporte (`identity`, `assistant`); Genérico (persistencia, red, WebSocket, Expo, sistemas operativos y proveedores/hardware externos).
+
+**Mapa de contextos y ACL:** `assistant` consume capacidades de `safety` y `communication` como cliente de sus contratos; los eventos de dominio, WebSocket y telemetría forman el Published Language. La Capa Anticorrupción traduce contratos heredados FastAPI/JSON y tramas del ESP32-C3/MAX30102/MPU-6050 a modelos del dominio. Los endpoints existentes se mantienen compatibles. El detalle del Context Map está en [`docs/DDD_ARQUITECTURA.md`](docs/DDD_ARQUITECTURA.md).
+
+#### Lenguaje Ubicuo compartido
+
+| Términos oficiales | Contexto |
+| :--- | :--- |
+| `Portadora`, `Cuidadora`, `VinculoFamiliar`, `ConsentimientoLOPDP` | `identity` |
+| `CapsulaIoT`, `TelemetriaBiometrica`, `Geocerca`, `WatchdogContinuidad` | `safety` / Rikuy |
+| `NotaVoz`, `VideoCorto`, `TranscripcionAccesible`, `GestoAfectivo` | `communication` |
+| `RutinaRespiracion`, `CofreSemanal`, `CuponBienestar` | `wellness` / Kawsay |
+| `AsistenteOkeyKayra` | `assistant` |
+
+#### Diseño Táctico DDD
+
+- **Value Objects:** fábricas con validación e inmutabilidad (`Object.freeze` en JavaScript; valores inmutables equivalentes en Python).
+- **Entidades y agregados:** ciclo de vida explícito; `VinculoFamiliar`, `CapsulaIoT` y `PerfilBienestar` protegen las invariantes del dominio.
+- **Eventos de Dominio:** estructuras inmutables para vinculación, alertas Watchdog, gestos, mensajes multimodales, rutinas y cupones.
+- **Servicios de Dominio:** reglas puras como `EvaluadorWatchdog`, `CalculadorCalma` y `AsistenteOkeyKayra`.
+- **Repositorios y Casos de Uso:** contratos desacoplados por contexto; adaptadores concretos en `infrastructure/api/` y `infrastructure/storage/`, con coordinación en `application/<contexto>/`.
 
 ### ⬡ Arquitectura Hexagonal (Puertos y Adaptadores)
 
@@ -48,17 +70,17 @@ El backend desacopla completamente las reglas de dominio de la base de datos SQL
 | :--- | :--- | :--- | :--- |
 | **Backend (`identity`)** | `IdentityRepositoryPort` | `SqliteIdentityRepository` (`kayra.db` vía `aiosqlite`) | PostgreSQL (`asyncpg`) |
 | **Backend (`safety`)** | `SafetyRepositoryPort` | `SqliteSafetyRepository` (geocercas Haversine + Watchdog) | PostgreSQL + PostGIS |
-| **Backend (`wellness`)** | `WellnessRepositoryPort` | `SqliteWellnessRepository` + `WellnessDomainService` (`NumPy`) | PostgreSQL + `pgvector` |
-| **Backend (`gamification`)** | `GamificationRepositoryPort` | `SqliteGamificationRepository` | PostgreSQL |
+| **Backend (`wellness` / Kawsay)** | `WellnessRepositoryPort` + `GamificationRepositoryPort` heredado | `SqliteWellnessRepository` + `SqliteGamificationRepository` (submodelo de wellness) + `WellnessDomainService` (`NumPy`) | PostgreSQL + `pgvector` |
 | **Backend (`communication`)** | `CommunicationRepositoryPort` | `SqliteCommunicationRepository` | PostgreSQL |
+| **Backend (`assistant`)** | Contratos de accesibilidad y comandos | Servicio de dominio; integración mediante casos de uso | Adaptadores de plataforma |
 | **Backend (`realtime`)** | `RealtimePublisherPort` | `ConnectionManager` (`ws_manager.py`, FastAPI WebSockets `/ws/{unique_id}`) | Redis Pub/Sub + WebSockets |
-| **Frontend (`api`)** | `KayraRemotePort` | `KayraHttpClient` + `KayraWebSocketClient` (con fallback local en `useKayraStore.ts`) | FastAPI + WebSockets en producción |
-| **Frontend (`storage`)** | `OfflineStoragePort` | `ExpoSqliteOfflineStorage` (`expo-sqlite` en móvil) / `WebOfflineStorage` (`localStorage` en Web) | Sync bidireccional automático al reconectar |
+| **Frontend (`api`)** | Contratos de repositorio por contexto | `KayraHttpClient` + `KayraWebSocketClient` y adaptadores en `infrastructure/api/` | FastAPI + WebSockets en producción |
+| **Frontend (`storage`)** | Contratos desacoplados en `domain/<contexto>/repositories.js` | `offlineQueue.js` (SQLite con fallback en memoria) / `offlineQueue.web.js` (`localStorage` en Web), coordinados por `useKayraStore.js` | Sincronización offline al reconectar |
 | **Firmware IoT** | HTTP/WS `/telemetry/ingest` & `/ws/{id}` | Simulador integrado (`IoTSimulatorDrawer`) + Sketch `kayra_capsule.ino` | Cápsula física **ESP32-C3 + MAX30102 + MPU-6050** |
 
 ### 🎨 Atomic Design y Diseño Adaptativo
 
-Definido en `apps/mobile-web/src/infrastructure/theme/tokens.ts`:
+Definido en `apps/mobile-web/src/infrastructure/theme/tokens.js`:
 
 - **Paleta Semántica (Semáforo de Cuidado):**
   - `primaryTeal`: `#0F766E` (Marca, confianza, acciones principales)
@@ -83,102 +105,135 @@ Definido en `apps/mobile-web/src/infrastructure/theme/tokens.ts`:
 ```text
 KAYRA/
 ├── README.md
+├── docs/
+│   └── DDD_ARQUITECTURA.md              # Glosario, Context Map, subdominios y diseño táctico
 ├── backend-python/                      # Backend FastAPI + SQLAlchemy Async + SQLite + NumPy
-│   ├── requirements.txt                 # Dependencias Python (fastapi, uvicorn, sqlalchemy[asyncio], aiosqlite, numpy, pytest)
-│   ├── kayra.db                         # Base de datos SQLite generada e inicializada con datos demo
+│   ├── requirements.txt
 │   ├── app/
-│   │   ├── main.py                      # Entrypoint FastAPI, CORS, lifespan (init_db + seed) y /health
-│   │   ├── domain/                      # Entidades puras y servicios DDD (identity, safety, wellness, gamification, communication)
+│   │   ├── main.py                      # Entrypoint FastAPI, CORS, lifespan y /health
+│   │   ├── domain/
+│   │   │   ├── identity/                # lenguaje.py, entidades y contratos
+│   │   │   ├── safety/                  # lenguaje.py, telemetría y Watchdog Rikuy
+│   │   │   ├── communication/           # lenguaje.py, solicitudes y mensajes
+│   │   │   ├── wellness/                # lenguaje.py, Kawsay y recompensas
+│   │   │   │   └── gamification/        # Submodelo de compatibilidad dentro de wellness
+│   │   │   ├── assistant/               # Accesibilidad y comandos
+│   │   │   └── shared/                  # Eventos de dominio publicados
 │   │   ├── application/
-│   │   │   ├── ports/                   # Puertos abstractos (repositories.py, realtime.py)
-│   │   │   └── use_cases/               # Casos de uso por contexto delimitado
+│   │   │   ├── ports/                   # repositories.py y realtime.py
+│   │   │   └── use_cases/               # Casos de uso
 │   │   ├── infrastructure/
-│   │   │   ├── persistence/             # database.py, models.py, sqlite_repositories.py y seed.py
-│   │   │   └── realtime/                # ws_manager.py (ConnectionManager WebSocket por ID)
-│   │   └── interfaces/api/              # Routers FastAPI (/auth, /telemetry, /sync, /wellness, /gamification, /ws)
+│   │   │   ├── acl.py                   # Traducción de contratos de hardware/transporte
+│   │   │   ├── persistence/             # SQLite, modelos, repositorios y seed
+│   │   │   └── realtime/                # WebSocket por identificador
+│   │   └── interfaces/api/              # Routers FastAPI existentes
 │   └── tests/
-│       └── test_kayra_backend.py        # Prueba integral de endpoints, seed, NumPy y Watchdog
+│       └── test_kayra_backend.py
 │
 ├── apps/
-│   └── mobile-web/                      # App React Native + Expo SDK ~58.1.1 + TypeScript + Expo Router
-│       ├── package.json                 # Scripts reales: start, android, ios, web
-│       ├── app.json                     # Configuración Expo (scheme: kayra, metro web bundler)
-│       ├── tsconfig.json                # TypeScript estricto con alias @/* -> ./src/*
-│       ├── app/                         # Rutas Expo Router
-│       │   ├── _layout.tsx              # Carga de fuentes y overlays globales (Emergencia, Modo Silencioso, Simulador)
-│       │   ├── index.tsx                # Bienvenida
-│       │   ├── (auth)/                  # login.tsx, register.tsx
-│       │   ├── (carrier)/               # _layout.tsx, index.tsx (Hoy), route.tsx (Ruta), kawsay.tsx (Kawsay), identity.tsx (Mi ID)
-│       │   └── (caregiver)/             # _layout.tsx, index.tsx (En Vivo), requests.tsx (Solicitudes), link.tsx (Vincular ID)
+│   └── mobile-web/                      # React Native + Expo SDK 58 + Expo Router; JavaScript puro
+│       ├── package.json                 # Scripts: start, android, ios, web
+│       ├── app.json                     # typedRoutes: false
+│       ├── app/                         # Rutas Expo Router en .jsx
+│       │   ├── _layout.jsx
+│       │   ├── index.jsx                # WelcomeScreen, renderizado inicial directo
+│       │   ├── (auth)/                  # login.jsx, register.jsx
+│       │   ├── (carrier)/               # Hoy, Ruta, Kawsay, identidad y layout
+│       │   └── (caregiver)/             # En Vivo, solicitudes, vinculación y layout
 │       └── src/
-│           ├── domain/                  # models.ts y rules.ts (Haversine, reglas KAWSAY y gamificación)
-│           ├── application/             # ports.ts y kayraUseCases.ts (llamadas ECU 911 / Línea 171)
+│           ├── domain/                  # rules.js y contextos con entidades, VOs y repositorios
+│           │   ├── identity/            # entidades, fábricas, VOs y contratos
+│           │   ├── safety/              # Rikuy, telemetría, geocercas y servicios
+│           │   ├── communication/       # solicitudes y mensajes multimodales
+│           │   ├── wellness/            # Kawsay, calma y recompensas
+│           │   ├── assistant/           # accesibilidad y comandos
+│           │   └── shared/domainEvents.js
+│           ├── application/             # Casos de uso por contexto
 │           ├── infrastructure/
-│           │   ├── api/                 # kayraApiClient.ts (HTTP + WebSocket con reconexión automática)
-│           │   ├── storage/             # offlineQueue.ts (expo-sqlite), offlineQueue.web.ts (localStorage) y useKayraStore.ts (Zustand)
-│           │   └── theme/               # tokens.ts (Colores, tipografía, radios y breakpoints)
+│           │   ├── api/                 # kayraApiClient.js y repositorios HTTP
+│           │   ├── storage/             # offlineQueue.js, offlineQueue.web.js y useKayraStore.js
+│           │   └── theme/tokens.js       # Colores, tipografía, radios y breakpoints
 │           └── presentation/
-│               ├── components/          # atoms/, molecules/, organisms/, templates/
-│               └── screens/             # auth/, carrier/, caregiver/
+│               ├── components/          # atoms/, molecules/, organisms/, templates/ (.jsx)
+│               └── screens/             # auth/, carrier/, caregiver/ (.jsx)
 │
 └── firmware-esp32/
     └── kayra_capsule/
-        └── kayra_capsule.ino            # Firmware Arduino C++ para ESP32-C3 + MAX30102 + MPU-6050 + Botón + Vibrador
+        └── kayra_capsule.ino            # Arduino C++: ESP32-C3, MAX30102, MPU-6050, botón y vibrador
 ```
+
 
 ---
 
 ## 4. Instalación, Ejecución y Pruebas
 
-### A. Backend Python (`backend-python/`)
+### A. Clonar el repositorio
 
-> **Requisitos:** Python 3.11+ (probado con Python 3.13.5). El entorno virtual `backend-python/venv` ya viene configurado en este workspace.
+```bash
+git clone https://github.com/empulamarin11/KAYRA.git
+cd KAYRA
+```
 
-```powershell
-# 1. Ir al directorio del backend
+### B. Backend Python (`backend-python/`)
+
+> **Requisitos:** Python 3.11 o superior. Ejecuta el backend en una terminal independiente; escucha en todas las interfaces para que un celular en la misma red Wi-Fi pueda conectarse.
+
+```bash
 cd backend-python
-
-# 2. (Si creas el entorno desde cero) crear venv e instalar dependencias
-python -m venv venv
-.\venv\Scripts\pip.exe install -r requirements.txt
-
-# 3. Ejecutar pruebas automáticas (seed, NumPy KAWSAY, caída MPU-6050, Watchdog y sync)
-.\venv\Scripts\python.exe -m pytest -v tests\test_kayra_backend.py
-
-# 4. Iniciar servidor FastAPI + WebSockets en puerto 8000
-.\venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000 --reload
+python -m venv .venv
 ```
 
-### B. Frontend Mobile & Web (`apps/mobile-web/`)
-
-Scripts reales verificados en `apps/mobile-web/package.json`: `"start"`, `"android"`, `"ios"`, `"web"`.
+Activa el entorno virtual y luego instala las dependencias:
 
 ```powershell
-# 1. Ir al directorio del frontend
-cd apps\mobile-web
-
-# 2. Instalar dependencias Node/Expo
-npm install
-
-# 3. Verificar tipos TypeScript en modo estricto
-npx tsc --noEmit
-
-# 4. Iniciar servidor de desarrollo Expo
-npx expo start
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-Dentro de la consola interactiva de `npx expo start` puedes presionar:
-- **`w`** (o ejecutar `npm run web` / `npx expo start --web`): abre la versión Web responsiva (`16:9` / `1:1`).
-- **`a`** (o ejecutar `npm run android`): abre en emulador Android o escanea el código QR con **Expo Go**.
-- **`i`** (o ejecutar `npm run ios`): abre en simulador iOS (macOS) o escanea el QR con **Expo Go**.
+```bash
+# macOS / Linux
+source .venv/bin/activate
+pip install -r requirements.txt
+```
 
-> **Nota de resiliencia offline:** Si el backend Python no está encendido, la app detecta la desconexión automáticamente y continúa funcionando en modo local (`Zustand` + `expo-sqlite` en móvil / `localStorage` en Web) encolando las acciones para sincronizar cuando el servidor esté disponible.
+Inicia FastAPI y WebSockets en el puerto `8000`:
+
+```bash
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Para ejecutar las pruebas desde `backend-python/`:
+
+```bash
+python -m pytest -v tests/test_kayra_backend.py
+```
+
+### C. Frontend Mobile & Web (`apps/mobile-web/`)
+
+El frontend usa **JavaScript puro (`.js` / `.jsx`)**, React Native y Expo Router; `typedRoutes` está desactivado. Inicia en otra terminal desde la raíz del repositorio:
+
+```bash
+cd apps/mobile-web
+npm install
+npx expo start -c
+```
+
+- Presiona **`w`** para abrir la app Web.
+- Escanea el QR con **Expo Go** para abrirla en un celular; el celular y el equipo que ejecuta FastAPI deben estar en la misma red.
+- También puedes usar `npm run android` o `npm run ios` para abrir un emulador/simulador disponible.
+
+> **Nota de resiliencia offline:** Si el backend no responde, la app conserva el estado inicial, continúa en modo local y usa SQLite con fallback en memoria en móvil o `localStorage` en Web. Las acciones pendientes se encolan para sincronizar al reconectar.
+
+### D. Firmware IoT
+
+El sketch C++ de la cápsula se encuentra en `firmware-esp32/kayra_capsule/kayra_capsule.ino`.
 
 ---
 
 ## 5. Guía de Demostración en Vivo (Flujos A y B)
 
-1. **Ingreso con perfiles demo:** En la pantalla `Iniciar Sesión` (`app/(auth)/login.tsx`) selecciona:
+1. **Ingreso con perfiles demo:** En la pantalla `Iniciar Sesión` (`app/(auth)/login.jsx`) selecciona:
    - **Camila (Portadora · `ID: RKY-7429`)** para acceder al **Flujo A** (`Hoy`, `Ruta`, `Kawsay`, `Mi ID`).
    - **Mamá Elena (Familiar / Cuidadora · `ID: FAM-3018`)** para acceder al **Flujo B** (`En Vivo`, `Solicitudes`, `Vincular ID`).
 2. **Cambio de rol en vivo:** Usa el botón **`Cambiar vista de rol ⇄`** en la cabecera móvil o barra lateral para alternar entre Camila y Mamá Elena manteniendo el estado sincronizado.
@@ -196,13 +251,13 @@ Dentro de la consola interactiva de `npx expo start` puedes presionar:
 ## 6. Privacidad (LOPDP), Alcance del Prototipo y Créditos
 
 ### 🔒 Privacidad y Consentimiento Revocable (LOPDP Ecuador)
-- En cumplimiento con la **Ley Orgánica de Protección de Datos Personales (LOPDP)** del Ecuador, el consentimiento se gestiona mediante la entidad `LopdpConsent`.
+- En cumplimiento con la **Ley Orgánica de Protección de Datos Personales (LOPDP)** del Ecuador, el consentimiento se gestiona mediante la entidad `ConsentimientoLOPDP`.
 - Desde el Paso 3 del registro y desde la pestaña `Mi ID` (`CarrierIdentityScreen`), la persona portadora puede activar o revocar de forma granular y en cualquier momento:
   1. Compartir ubicación en ruta y geocercas en tiempo real.
   2. Compartir pulso y análisis conductual preventivo `KAWSAY`.
 
 ### 🧪 Alcance del Prototipo vs. Hardware Real
-- **Lógica funcional real:** Reglas DDD en Python y TypeScript, cálculo de línea base de 7 días con NumPy (Z-score + similitud coseno), distancia Haversine, persistencia asíncrona SQLite (`kayra.db`), comunicación WebSocket en tiempo real y cola offline.
+- **Lógica funcional real:** Reglas DDD en JavaScript puro y Python, cálculo de línea base de 7 días con NumPy (Z-score + similitud coseno), distancia Haversine, persistencia asíncrona SQLite (`kayra.db`), comunicación WebSocket en tiempo real y cola offline.
 - **Componentes simulados para demostración sin hardware:** Las lecturas del sensor físico ESP32-C3 (`MAX30102` / `MPU-6050`), el envío real de SMS de respaldo y las llamadas telefónicas en entorno Web se simulan mediante el panel `IoTSimulatorDrawer` y acciones de interfaz, manteniendo listo el sketch C++ en `firmware-esp32/kayra_capsule/kayra_capsule.ino` para conexión con hardware físico.
 
 ### 🔀 Flujo de Trabajo (Conventional Commits)
@@ -215,3 +270,27 @@ Se recomienda utilizar prefijos estándar: `feat:`, `fix:`, `docs:`, `refactor:`
 | **Arquitectura, Backend & IoT** | Arquitectura Hexagonal + DDD, FastAPI, NumPy KAWSAY, WebSockets y firmware ESP32-C3 | Grupo 6 — Universidad Central del Ecuador |
 | **Frontend Mobile & Web** | Expo Router, Atomic Design (`atoms` a `templates`), mapa SVG y responsividad `9:16` / `1:1` / `16:9` | Grupo 6 — Universidad Central del Ecuador |
 | **Privacidad & Experiencia de Cuidado** | Flujos RIKUY/KAWSAY, consentimiento LOPDP y validación funcional | Grupo 6 — Universidad Central del Ecuador |
+
+---
+
+## 7. Trabajo en Equipo — 5 Integrantes en Paralelo
+
+Cada integrante actualiza `main` y crea una rama de trabajo propia; los cambios vuelven a `main` mediante Pull Request:
+
+```bash
+git switch main
+git pull --ff-only origin main
+git switch -c feat/integranteX-descripcion
+# Implementar y probar el módulo asignado
+git add .
+git commit -m "feat: describe el cambio"
+git push -u origin feat/integranteX-descripcion
+```
+
+**Reglas obligatorias de integración:**
+
+- El frontend se desarrolla únicamente en JavaScript puro: `.js` para lógica y `.jsx` para UI.
+- Usar importaciones relativas; no introducir el alias `@/`.
+- Respetar los cinco Contextos Delimitados y el Lenguaje Ubicuo documentados arriba y en [`docs/DDD_ARQUITECTURA.md`](docs/DDD_ARQUITECTURA.md).
+- No editar los archivos base congelados: `apps/mobile-web/src/infrastructure/theme/tokens.js`, `apps/mobile-web/src/infrastructure/storage/useKayraStore.js` y `backend-python/app/main.py`. Solicitar cambios a integración mediante una propuesta de contrato o Pull Request coordinado.
+- No trabajar directamente sobre `main`; mantener los cambios de cada módulo aislados y validar los imports antes de integrar.

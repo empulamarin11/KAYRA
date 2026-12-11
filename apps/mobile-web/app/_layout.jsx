@@ -19,7 +19,8 @@ export default function RootLayout() {
         JetBrainsMono_600SemiBold,
     });
     useEffect(() => {
-        offlineStorage.init().catch(() => { });
+        // Storage is best-effort: never gate the initial route on SQLite readiness.
+        void offlineStorage.init().catch(() => undefined);
     }, []);
     return (<SafeAreaProvider>
       <StatusBar style="dark"/>

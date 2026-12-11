@@ -163,8 +163,10 @@ export const useKayraStore = create((set, get) => ({
     loginDemo: async (uniqueId) => {
         const role = uniqueId.startsWith('FAM-') ? 'caregiver' : 'carrier';
         set({ activeRole: role, activeUserId: uniqueId, isAuthenticated: true });
-        await offlineStorage.init();
-        await get().refreshSnapshot(uniqueId);
+        // Snapshot and seeded state do not depend on database hydration.
+        void offlineStorage.init().catch(() => undefined);
+        // Keep login responsive; the seeded/cached snapshot stays visible during network sync.
+        void get().refreshSnapshot(uniqueId).catch(() => undefined);
         // Connect WebSocket with automatic reconnect
         if (!wsClient) {
             wsClient = new KayraWebSocketClient(kayraApi.getBaseUrl(), (evt) => {
@@ -277,19 +279,17 @@ export const useKayraStore = create((set, get) => ({
     refreshSnapshot: async (uniqueId) => {
         const target = uniqueId || get().activeUserId;
         try {
-            await get().flushOfflineQueue();
             const fresh = await kayraApi.getSnapshot(target);
-            await offlineStorage.saveSnapshotCache(fresh.carrier.unique_id, fresh);
             set({ snapshot: fresh, backendOnline: true });
+            void offlineStorage.saveSnapshotCache(fresh.carrier.unique_id, fresh).catch(() => undefined);
+            void get().flushOfflineQueue().catch(() => undefined);
         }
         catch {
-            const cached = await offlineStorage.loadSnapshotCache(target);
-            if (cached) {
-                set({ snapshot: cached, backendOnline: false });
-            }
-            else {
-                set({ backendOnline: false });
-            }
+            // Preserve the synchronously seeded state; cache recovery is a background best effort.
+            set({ backendOnline: false });
+            void offlineStorage.loadSnapshotCache(target)
+                .then((cached) => { if (cached) set({ snapshot: cached }); })
+                .catch(() => undefined);
         }
     },
     flushOfflineQueue: async () => {

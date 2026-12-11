@@ -1,3 +1,9 @@
+import { evaluarRiesgoGeocerca } from './safety/services.js';
+
+export { evaluarRiesgoGeocerca };
+/** @deprecated Usar evaluarRiesgoGeocerca; se conserva para consumidores legados. */
+export const evaluateGeofenceRisk = evaluarRiesgoGeocerca;
+
 export const CONSTANTES_DOMINIO_KAYRA = {
     FALL_THRESHOLD_G: 2.6,
     WATCHDOG_TIMEOUT_SECONDS: 60,
@@ -16,21 +22,6 @@ export function calcularDistanciaHaversine(lat1, lon1, lat2, lon2) {
     const a = Math.sin(dLat / 2) ** 2 +
         Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
-}
-export function evaluarRiesgoGeocerca(lat, lon, zones) {
-    for (const z of zones) {
-        const dist = calcularDistanciaHaversine(lat, lon, z.latitude, z.longitude);
-        if (dist <= z.radius_meters && z.risk_level === 'dangerous') {
-            return { risk: 'dangerous', zoneName: z.name };
-        }
-    }
-    for (const z of zones) {
-        const dist = calcularDistanciaHaversine(lat, lon, z.latitude, z.longitude);
-        if (dist <= z.radius_meters && z.risk_level === 'safe') {
-            return { risk: 'safe', zoneName: z.name };
-        }
-    }
-    return { risk: 'caution', zoneName: 'Sector en tránsito' };
 }
 export function aplicarPuntosPositivosCalma(profile, delta, unlockBadgeId) {
     const safeDelta = Math.max(0, delta);
