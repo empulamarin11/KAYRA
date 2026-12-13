@@ -6,9 +6,9 @@ import { Typography } from '../atoms/Typography.jsx';
 import { EmotionOptionButton } from '../molecules/EmotionOptionButton.jsx';
 
 const EMOTIONS = [
-    { key: 'Tranquila', label: 'Tranquila', tone: 'mint' },
-    { key: 'Quiero hablar', label: 'Quiero hablar', tone: 'coral' },
-    { key: 'Necesito calma', label: 'Necesito calma', tone: 'amber' },
+    { key: 'Tranquila', emotion: 'Tranquila', emoji: '🌿' },
+    { key: 'Quiero hablar', emotion: 'Quiero hablar', emoji: '💬' },
+    { key: 'Necesito calma', emotion: 'Necesito calma', emoji: '🫧' },
 ];
 
 export const EmotionCheckInPanel = ({ selectedEmotion, onSelectEmotion }) => {
@@ -21,10 +21,10 @@ export const EmotionCheckInPanel = ({ selectedEmotion, onSelectEmotion }) => {
                 {EMOTIONS.map((item) => (
                     <EmotionOptionButton
                         key={item.key}
-                        label={item.label}
-                        tone={item.tone}
-                        selected={selectedEmotion === item.key}
-                        onPress={() => onSelectEmotion(item.key)}
+                        emotion={item.emotion}
+                        emoji={item.emoji}
+                        selected={selectedEmotion === item.emotion}
+                        onPress={() => onSelectEmotion(item.emotion)}
                     />
                 ))}
             </View>
@@ -37,6 +37,8 @@ const styles = StyleSheet.create({
         gap: spacing.md,
     },
     options: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
         gap: spacing.sm,
     },
 });
