@@ -11,8 +11,8 @@ export const DirectCareActionsPanel = ({ onNeedToTalk, onAccompanyRoute, }) => {
         Cuidado Directo con Mamá Elena
       </Typography>
       <View style={styles.stack}>
-        <SafetyActionButton title="📞 Mamá, necesito hablar" subtitle="Envía aviso prioritario y abre canal directo con tu ubicación" tone="coral" icon={<PhoneCall size={22} color={colors.white}/>} onPress={onNeedToTalk}/>
-        <SafetyActionButton title="📍 Mamá, voy por acá · Acompáñeme" subtitle="Comparte tu recorrido en tiempo real hasta llegar segura" tone="teal" icon={<MapPin size={22} color={colors.white}/>} onPress={onAccompanyRoute}/>
+        <SafetyActionButton title="📞 Quiero hablar" subtitle="Envía aviso prioritario y abre canal directo con tu ubicación" tone="coral" icon={<PhoneCall size={22} color={colors.white}/>} onPress={onNeedToTalk}/>
+        <SafetyActionButton title="📍 Acompáñame en la ruta" subtitle="Comparte tu recorrido en tiempo real hasta llegar segura" tone="teal" icon={<MapPin size={22} color={colors.white}/>} onPress={onAccompanyRoute}/>
       </View>
     </CardSurface>);
 };
