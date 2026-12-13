@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
+import { Heart } from 'lucide-react-native';
 import { BadgePill } from '../../components/atoms/BadgePill.jsx';
 import { Button } from '../../components/atoms/Button.jsx';
 import { CardSurface } from '../../components/atoms/CardSurface.jsx';
@@ -50,9 +51,9 @@ export const CaregiverLiveScreen = () => {
             <Typography variant="h2" color={colors.nightSlate}>
               💚 Toque de Cariño Háptico
             </Typography>
-              <Typography variant="caption" color={colors.mutedText}>
+            <Typography variant="caption" color={colors.mutedText}>
                   Envía un aviso de cariño a {snapshot.carrier.full_name}.
-              </Typography>
+            </Typography>
             <Button label={touchSentPulse
             ? '💚 Toque enviado · Pulsera vibrando...'
             : 'Enviar toque de cariño (vibrar pulsera)'} variant={touchSentPulse ? 'emerald' : 'primary'} icon={<Heart size={18} color={colors.white}/>} onPress={handleTouch}/>
