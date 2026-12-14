@@ -14,7 +14,8 @@ export const ROLES_ASISTENTE = Object.freeze({
  * El agregado comprueba permisos; la ACL nunca amplía estos conjuntos.
  */
 export const COMANDOS_POR_ROL = Object.freeze({
-  Portadora: Object.freeze(['VOLVER_A_CASA', 'NECESITO_CALMA', 'AVISAR_CIRCULO', 'MODO_SILENCIOSO']),
+  // El abrazo virtual es una acción afectiva disponible en A1 y B1 para ambas personas.
+  Portadora: Object.freeze(['VOLVER_A_CASA', 'NECESITO_CALMA', 'AVISAR_CIRCULO', 'MODO_SILENCIOSO', 'ENVIAR_ABRAZO']),
   Cuidadora: Object.freeze(['VER_UBICACION', 'ENVIAR_ABRAZO', 'REVISAR_SOLICITUDES', 'SOLICITAR_LLAMADA']),
 });
 
