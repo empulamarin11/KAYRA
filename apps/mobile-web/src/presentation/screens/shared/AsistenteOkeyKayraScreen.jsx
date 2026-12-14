@@ -104,19 +104,24 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
             {experience.confirmation?.tipo === 'abrazo' ? 'ABRAZO PARA MAMÁ ELENA' : 'AVISO PARA MAMÁ ELENA'}
           </Typography>
           <Typography variant="h1" align="center" style={styles.confirmationTitle}>
-            {experience.confirmation?.mensaje || (experience.confirmation?.tipo === 'abrazo' ? 'Enviando abrazo a mamá…' : 'Enviando aviso a mamá…')}
+            Aviso enviado
           </Typography>
           <Typography variant="body" color={colors.mutedText} align="center" accessibilityLiveRegion="polite">
-            {experience.confirmation?.estado === 'enviando'
-              ? 'Enviando al círculo de cuidado…'
-              : experience.confirmation?.estado === 'pendiente'
-                ? 'Aviso guardado; pendiente de sincronización.'
-                : experience.confirmation?.estado === 'no_registrado'
-                  ? 'No se pudo registrar el aviso en el círculo.'
-                  : experience.confirmation?.tipo === 'abrazo'
-                    ? 'Abrazo registrado en el círculo.'
-                    : 'Estado registrado en el círculo.'}
+            Mamá Elena verá tu aviso
           </Typography>
+          {experience.confirmation?.estado === 'enviando' ? (
+            <Typography variant="caption" color={colors.primaryTeal} align="center">
+              Enviando al círculo de cuidado…
+            </Typography>
+          ) : experience.confirmation?.estado === 'pendiente' ? (
+            <Typography variant="caption" color={colors.primaryTeal} align="center">
+              Aviso guardado; pendiente de sincronización.
+            </Typography>
+          ) : experience.confirmation?.estado === 'no_registrado' ? (
+            <Typography variant="caption" color={colors.empathyCoral} align="center">
+              No se pudo registrar el aviso en el círculo.
+            </Typography>
+          ) : null}
           {experience.confirmation?.enviadoEn ? (
             <Typography variant="caption" color={colors.mutedText}>
               {new Date(experience.confirmation.enviadoEn).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
@@ -124,7 +129,7 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
           ) : null}
         </CardSurface>
         <View style={styles.followUp}>
-          <Button label="‹ Volver" variant="outline" onPress={returnToRoleHome} />
+          <Button label="Volver a Hoy" onPress={returnToRoleHome} />
         </View>
       </ScrollView>
     );
