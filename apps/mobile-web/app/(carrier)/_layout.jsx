@@ -5,6 +5,7 @@ import { useKayraStore } from '../../src/infrastructure/storage/useKayraStore.js
 import { CarrierMobileTemplate } from '../../src/presentation/components/templates/CarrierMobileTemplate.jsx';
 export default function CarrierLayout() {
     const pathname = usePathname();
+    const isAssistant = pathname.includes('/assistant');
     const router = useRouter();
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const activeTab = pathname.includes('/route')
@@ -50,7 +51,7 @@ export default function CarrierLayout() {
         await switchRoleView('caregiver');
         router.replace('/(caregiver)');
     };
-    return (<CarrierMobileTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole}>
+    return (<CarrierMobileTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant} showAssistantLauncher={!isAssistant}>
       <Slot />
     </CarrierMobileTemplate>);
 }
