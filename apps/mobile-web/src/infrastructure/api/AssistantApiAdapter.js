@@ -28,6 +28,35 @@ export class AssistantApiAdapter {
     this.apiClient = apiClient;
     this.fetchImpl = fetchImpl;
     this.almacenamiento = almacenamiento;
+    this.ultimaActividadPortadora = null;
+  }
+
+  /**
+   * Guarda de forma compartida el último mensaje de Portadora para la siguiente sesión Cuidadora.
+   * Primero actualiza memoria para el cambio de ruta y luego usa la caché local existente.
+   * @param {object} actividad - Mensaje afectivo o aviso ya reconocido/registrado.
+   * @returns {Promise<Readonly<object>>} Actividad inmutable que se mostrará en B1 Inicio.
+   */
+  async _guardarUltimaActividadPortadora(actividad) {
+    const registro = Object.freeze({ enviadoEn: new Date().toISOString(), ...actividad });
+    this.ultimaActividadPortadora = registro;
+    try {
+      await this.almacenamiento.saveSnapshotCache('assistant:last-carrier-activity', registro);
+    } catch {
+      // La copia en memoria permite reflejar la actividad aunque el almacenamiento local falle.
+    }
+    return registro;
+  }
+
+  /** Recupera la última actividad de Portadora, primero de memoria y luego de caché local. */
+  async obtenerUltimaActividadPortadora() {
+    if (this.ultimaActividadPortadora) return this.ultimaActividadPortadora;
+    try {
+      this.ultimaActividadPortadora = await this.almacenamiento.loadSnapshotCache('assistant:last-carrier-activity');
+      return this.ultimaActividadPortadora;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -75,21 +104,34 @@ export class AssistantApiAdapter {
    */
   async interpretarComando(comando) {
     const payload = traducirComandoAlTransporte(comando);
+    let resultado;
     try {
       const respuesta = await this._solicitar('/assistant/commands', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      return traducirRespuestaComandoAlDominio(respuesta);
+      resultado = traducirRespuestaComandoAlDominio(respuesta);
     } catch (error) {
       // 403/422 expresan una decisión del dominio; no deben ocultarse como falta de conectividad.
       if ([403, 422].includes(error?.status)) {
-        const resultado = traducirRespuestaComandoAlDominio(error.payload);
-        if (resultado?.respuesta) return resultado;
+        resultado = traducirRespuestaComandoAlDominio(error.payload);
+        if (!resultado?.respuesta) throw error;
+      } else {
+        if (!this._debeUsarRespaldo(error)) throw error;
+        resultado = AsistenteOkeyKayra.interpretar(comando);
       }
-      if (!this._debeUsarRespaldo(error)) throw error;
-      return AsistenteOkeyKayra.interpretar(comando);
     }
+
+    if (comando.rol === 'Portadora' && comando.intencion === 'ENVIAR_ABRAZO' && resultado?.respuesta?.reconocida) {
+      await this._guardarUltimaActividadPortadora({
+        tipo: 'abrazo',
+        portadoraId: comando.portadoraId,
+        cuidadoraId: comando.cuidadoraId,
+        mensaje: 'Camila te envió un abrazo.',
+        estado: 'registrado',
+      });
+    }
+    return resultado;
   }
 
   /**
@@ -115,12 +157,13 @@ export class AssistantApiAdapter {
    */
   async registrarAvisoRapido(aviso) {
     const payload = traducirAvisoAlTransporte(aviso);
+    let confirmacion;
     try {
       const respuesta = await this._solicitar('/assistant/quick-alert', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      return traducirAvisoAlDominio(respuesta);
+      confirmacion = traducirAvisoAlDominio(respuesta);
     } catch (error) {
       if (!this._debeUsarRespaldo(error)) throw error;
       let guardado = false;
@@ -134,7 +177,7 @@ export class AssistantApiAdapter {
       } catch {
         // El resultado informa si ni siquiera el respaldo local pudo conservar el aviso.
       }
-      return Object.freeze({
+      confirmacion = Object.freeze({
         registrado: false,
         pendiente: guardado,
         portadoraId: aviso.portadoraId,
@@ -144,5 +187,16 @@ export class AssistantApiAdapter {
           : 'No fue posible registrar el aviso; no se ha enviado SMS.',
       });
     }
+
+    if (confirmacion.registrado || confirmacion.pendiente) {
+      await this._guardarUltimaActividadPortadora({
+        tipo: 'aviso',
+        portadoraId: aviso.portadoraId,
+        cuidadoraId: aviso.cuidadoraId || null,
+        mensaje: aviso.mensaje,
+        estado: confirmacion.registrado ? 'registrado' : 'pendiente',
+      });
+    }
+    return confirmacion;
   }
 }

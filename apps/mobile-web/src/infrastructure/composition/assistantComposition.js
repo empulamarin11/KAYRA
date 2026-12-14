@@ -10,6 +10,7 @@ import { VincularNuevaPortadoraB3 } from '../../application/assistant/vincularNu
 import { CambiarTemaConsolaCuidadora } from '../../application/assistant/cambiarTemaConsolaCuidadora';
 import { AssistantApiAdapter } from '../api/AssistantApiAdapter';
 import { CircleIdentityApiAdapter } from '../api/CircleIdentityApiAdapter';
+import { useKayraStore } from '../storage/useKayraStore.js';
 
 /**
  * Construye un grafo de objetos con puertos inyectados para presentación o pruebas.
@@ -26,6 +27,19 @@ export const crearComposicionAsistente = (dependencias = {}) => {
     puertoAsistente,
     puertoGestionCirculo,
     puertoPreferenciasTema,
+    /**
+     * Provee identidades de dominio a los casos de uso sin filtrar el store a la presentación.
+     * Puede reemplazarse en pruebas con `obtenerContextoAsistente` inyectado en dependencias.
+     */
+    obtenerContextoAsistente: dependencias.obtenerContextoAsistente || (() => {
+      const snapshot = useKayraStore.getState().snapshot;
+      return Object.freeze({
+        portadoraId: snapshot.carrier.unique_id,
+        cuidadoraId: snapshot.caregiver.unique_id,
+      });
+    }),
+    /** Consulta por composition la última actividad de Portadora guardada por el adaptador. */
+    obtenerUltimaActividadAsistente: () => puertoAsistente.obtenerUltimaActividadPortadora(),
     ejecutarComandoAsistente: new EjecutarComandoAsistente({ puertoAsistente }),
     obtenerGuiaAsistente: new ObtenerGuiaAsistente({ puertoAsistente }),
     gestionarCirculoCuidado: new GestionarCirculoCuidado({ puertoGestionCirculo }),
