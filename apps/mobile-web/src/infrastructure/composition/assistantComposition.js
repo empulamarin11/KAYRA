@@ -36,10 +36,14 @@ export const crearComposicionAsistente = (dependencias = {}) => {
       return Object.freeze({
         portadoraId: snapshot.carrier.unique_id,
         cuidadoraId: snapshot.caregiver.unique_id,
+        nombrePortadora: snapshot.carrier.full_name,
+        nombreCuidadora: snapshot.caregiver.full_name,
       });
     }),
     /** Consulta por composition la última actividad de Portadora guardada por el adaptador. */
     obtenerUltimaActividadAsistente: () => puertoAsistente.obtenerUltimaActividadPortadora(),
+    /** Consulta en caché la colección de IDs vinculados a una Cuidadora. */
+    listarPulserasVinculadas: (cuidadoraId, pulseraActual) => identidadCirculo.listarPulserasVinculadas(cuidadoraId, pulseraActual),
     ejecutarComandoAsistente: new EjecutarComandoAsistente({ puertoAsistente }),
     obtenerGuiaAsistente: new ObtenerGuiaAsistente({ puertoAsistente }),
     gestionarCirculoCuidado: new GestionarCirculoCuidado({ puertoGestionCirculo }),
