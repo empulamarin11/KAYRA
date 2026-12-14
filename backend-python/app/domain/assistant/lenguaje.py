@@ -133,7 +133,7 @@ class AsistenteOkeyKayra:
 
     _comandos_por_rol = {
         RolAsistente.PORTADORA: frozenset(
-            {"VOLVER_A_CASA", "NECESITO_CALMA", "AVISAR_CIRCULO", "MODO_SILENCIOSO"}
+            {"VOLVER_A_CASA", "NECESITO_CALMA", "AVISAR_CIRCULO", "MODO_SILENCIOSO", "ENVIAR_ABRAZO"}
         ),
         RolAsistente.CUIDADORA: frozenset(
             {"VER_UBICACION", "ENVIAR_ABRAZO", "REVISAR_SOLICITUDES", "SOLICITAR_LLAMADA"}
