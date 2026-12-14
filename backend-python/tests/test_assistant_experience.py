@@ -46,12 +46,13 @@ def test_value_objects_son_inmutables_y_validan_sus_invariantes() -> None:
 
 
 def test_dominio_acepta_comandos_validos_de_portadora_y_cuidadora() -> None:
-    """Verifica que cada rol interpreta sus propios comandos cerrados."""
+    """Verifica que cada rol interpreta los comandos cerrados que tiene permitidos."""
     casos = (
         (RolAsistente.PORTADORA, "VOLVER_A_CASA"),
         (RolAsistente.PORTADORA, "NECESITO_CALMA"),
         (RolAsistente.PORTADORA, "AVISAR_CIRCULO"),
         (RolAsistente.PORTADORA, "MODO_SILENCIOSO"),
+        (RolAsistente.PORTADORA, "ENVIAR_ABRAZO"),
         (RolAsistente.CUIDADORA, "VER_UBICACION"),
         (RolAsistente.CUIDADORA, "ENVIAR_ABRAZO"),
         (RolAsistente.CUIDADORA, "REVISAR_SOLICITUDES"),
