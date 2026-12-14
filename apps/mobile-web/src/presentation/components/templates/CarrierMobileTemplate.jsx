@@ -8,7 +8,12 @@ import { AlertBanner } from '../molecules/AlertBanner.jsx';
 import { RoleSwitchPill } from '../molecules/RoleSwitchPill.jsx';
 import { BottomNavigationBar } from '../organisms/BottomNavigationBar.jsx';
 import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
-export const CarrierMobileTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, }) => {
+import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLauncher.jsx';
+/**
+ * Plantilla Portadora que abre las rutas de assistant en modo inmersivo A1 y oculta
+ * navegación ajena al marco; fuera de A1 muestra el lanzador flotante que dispara navegación.
+ */
+export const CarrierMobileTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, immersive = false, showAssistantLauncher = true, }) => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isMobile = format === '9:16';
@@ -18,34 +23,39 @@ export const CarrierMobileTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRo
     const carrierId = useKayraStore((s) => s.snapshot.carrier.unique_id);
     return (<SafeAreaView style={styles.safe}>
       <View style={styles.root}>
-        {!isMobile ? (<ResponsiveSidebarNav tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} role="carrier" uniqueId={carrierId} onSwitchRole={onSwitchRole} onOpenSimulator={() => setSimulatorOpen(true)}/>) : null}
+        {!isMobile && !immersive ? (<ResponsiveSidebarNav tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} role="carrier" uniqueId={carrierId} onSwitchRole={onSwitchRole} onOpenSimulator={() => setSimulatorOpen(true)}/>) : null}
 
         <View style={styles.mainColumn}>
-          {/* Compact Top Utility Bar (always shows simulator + role switch on mobile) */}
-          <View style={styles.topUtility}>
-            <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
-              <Typography variant="micro" color={colors.nightSlate}>
-                ⚡ Simulador IoT ESP32
-              </Typography>
-            </Pressable>
-            {isMobile ? (<RoleSwitchPill currentRole="carrier" onPress={onSwitchRole}/>) : (<Typography variant="caption" color={colors.mutedText}>
-                Formato {format} · Vista Portadora ({carrierId})
-              </Typography>)}
-          </View>
-
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {banner ? (<AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)}/>) : null}
-
-            <View style={[
-            styles.gridContainer,
-            format === '1:1' && styles.tabletGrid,
-            format === '16:9' && styles.desktopGrid,
-        ]}>
-              {children}
+          {!immersive ? (
+            <View style={styles.topUtility}>
+              <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
+                <Typography variant="micro" color={colors.nightSlate}>⚡ Simulador IoT ESP32</Typography>
+              </Pressable>
+              {isMobile ? (<RoleSwitchPill currentRole="carrier" onPress={onSwitchRole}/>) : (<Typography variant="caption" color={colors.mutedText}>
+                  Formato {format} · Vista Portadora ({carrierId})
+                </Typography>)}
             </View>
-          </ScrollView>
+          ) : null}
 
-          {isMobile ? (<BottomNavigationBar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab}/>) : null}
+          {immersive ? (
+            <View style={styles.immersiveContent}>{children}</View>
+          ) : (
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+              {banner ? (<AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)}/>) : null}
+              <View style={[
+                styles.gridContainer,
+                format === '1:1' && styles.tabletGrid,
+                format === '16:9' && styles.desktopGrid,
+              ]}>
+                {children}
+              </View>
+            </ScrollView>
+          )}
+
+          {showAssistantLauncher && !immersive ? (
+            <AsistenteOkeyKayraLauncher role="Portadora" style={[styles.assistantLauncher, isMobile && styles.mobileAssistantLauncher]} />
+          ) : null}
+          {isMobile && !immersive ? (<BottomNavigationBar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab}/>) : null}
         </View>
       </View>
     </SafeAreaView>);
@@ -61,6 +71,19 @@ const styles = StyleSheet.create({
     },
     mainColumn: {
         flex: 1,
+        position: 'relative',
+    },
+    immersiveContent: {
+        flex: 1,
+    },
+    assistantLauncher: {
+        position: 'absolute',
+        right: spacing.lg,
+        bottom: spacing.lg,
+        zIndex: 20,
+    },
+    mobileAssistantLauncher: {
+        bottom: 82,
     },
     topUtility: {
         flexDirection: 'row',
