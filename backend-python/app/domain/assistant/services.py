@@ -1,4 +1,6 @@
-"""Servicios puros del contexto de accesibilidad assistant."""
-from app.domain.assistant.lenguaje import AsistenteOkeyKayra, ComandoAccesible
+"""Fachada de compatibilidad que publica el agregado del dominio assistant."""
 
-__all__ = ["AsistenteOkeyKayra", "ComandoAccesible"]
+# Punto de importación de dominio sin lógica de aplicación ni dependencias externas.
+from app.domain.assistant.lenguaje import AsistenteOkeyKayra
+
+__all__ = ["AsistenteOkeyKayra"]

@@ -5,6 +5,7 @@ import { useKayraStore } from '../../src/infrastructure/storage/useKayraStore.js
 import { CaregiverMonitorTemplate } from '../../src/presentation/components/templates/CaregiverMonitorTemplate.jsx';
 export default function CaregiverLayout() {
     const pathname = usePathname();
+    const isAssistant = pathname.includes('/assistant');
     const router = useRouter();
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const pendingCount = useKayraStore((s) => s.snapshot.care_requests.filter((r) => r.status === 'pending').length);
@@ -43,7 +44,7 @@ export default function CaregiverLayout() {
         await switchRoleView('carrier');
         router.replace('/(carrier)');
     };
-    return (<CaregiverMonitorTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole}>
+    return (<CaregiverMonitorTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant} showAssistantLauncher={!isAssistant}>
       <Slot />
     </CaregiverMonitorTemplate>);
 }
