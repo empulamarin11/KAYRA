@@ -1,6 +1,6 @@
 /**
  * Adaptador de identidad para círculo y preferencias visuales.
- * Conserva endpoints públicos nuevos y usa offlineStorage hasta que identity se integre al backend.
+ * Usa el endpoint de autenticación disponible para vínculos y mantiene respaldo local para identidad/temas.
  */
 
 import { kayraApi } from './kayraApiClient';
@@ -87,12 +87,12 @@ export class CircleIdentityApiAdapter {
   }
 
   /**
-   * Solo degrada por falta de red o rutas identity que todavía no se han integrado.
+   * Degrada por falta de red, rutas identity aún no integradas o códigos que el backend local no tiene sembrados.
    * @param {Error} error - Fallo de fetch o estado HTTP.
    * @returns {boolean} Si corresponde continuar con almacenamiento local.
    */
   _debeUsarRespaldo(error) {
-    return [404, 405].includes(error?.status) || ['TypeError', 'AbortError', 'NetworkError'].includes(error?.name);
+    return [400, 404, 405].includes(error?.status) || ['TypeError', 'AbortError', 'NetworkError'].includes(error?.name);
   }
 
   /**
@@ -123,6 +123,44 @@ export class CircleIdentityApiAdapter {
   }
 
   /**
+   * Añade/actualiza un RKY dentro del índice local de la Cuidadora para conservar varios vínculos.
+   * @param {string} cuidadoraId - Identidad FAM propietaria de la colección.
+   * @param {{portadoraId: string, nombre?: string|null, estado?: string, pendiente?: boolean}} pulsera - ID y estado de vínculo.
+   * @returns {Promise<ReadonlyArray<object>>} Colección persistida mediante SQLite/localStorage/memoria.
+   */
+  async _guardarPulseraVinculada(cuidadoraId, pulsera) {
+    const clave = `assistant-linked-carriers:${cuidadoraId}`;
+    const actuales = await this.almacenamiento.loadSnapshotCache(clave);
+    const lista = Array.isArray(actuales) ? [...actuales] : [];
+    const nueva = Object.freeze({
+      portadoraId: pulsera.portadoraId,
+      nombre: pulsera.nombre || null,
+      estado: pulsera.estado || 'sincronizada',
+      pendiente: Boolean(pulsera.pendiente),
+    });
+    const indice = lista.findIndex((item) => item.portadoraId === nueva.portadoraId);
+    if (indice >= 0) lista[indice] = nueva;
+    else lista.push(nueva);
+    const resultado = Object.freeze(lista);
+    await this.almacenamiento.saveSnapshotCache(clave, resultado);
+    return resultado;
+  }
+
+  /** Devuelve la lista local de IDs vinculados, incorporando el ID activo como respaldo inicial. */
+  async listarPulserasVinculadas(cuidadoraId, pulseraActual = null) {
+    const identidad = crearIdentificadorVinculo(cuidadoraId);
+    if (identidad.tipo !== 'Cuidadora') throw new TypeError('cuidadoraId debe cumplir FAM-XXXX.');
+    const clave = `assistant-linked-carriers:${cuidadoraId}`;
+    const actuales = await this.almacenamiento.loadSnapshotCache(clave);
+    let lista = Array.isArray(actuales) ? actuales : [];
+    const yaExiste = lista.some((item) => item.portadoraId === pulseraActual?.portadoraId);
+    if (pulseraActual?.portadoraId && !yaExiste) {
+      lista = await this._guardarPulseraVinculada(cuidadoraId, pulseraActual);
+    }
+    return Object.freeze([...lista]);
+  }
+
+  /**
    * Obtiene /identity/circle/{id}, con respaldo del almacenamiento local ante red o ruta ausente.
    * @param {string} identificador - ID español de la Portadora o Cuidadora.
    * @returns {Promise<Readonly<object>>} Agregado de círculo traducido a español.
@@ -141,7 +179,8 @@ export class CircleIdentityApiAdapter {
   }
 
   /**
-   * Persiste vínculo en /identity/link; si no está integrado, actualiza caché y cola offline.
+   * Persiste vínculo en /auth/link y actualiza la lista local de IDs; si el backend no conoce el código,
+   * la cola offline conserva la acción para reintentarla.
    * @param {{portadoraId: string, cuidadoraId: string}} vinculo - IDs del Lenguaje Ubicuo.
    * @returns {Promise<Readonly<object>>} Círculo enlazado desde red o respaldo local.
    */
@@ -153,7 +192,7 @@ export class CircleIdentityApiAdapter {
     }
     const cuerpo = traducirPayloadDominioAlTransporte({ portadoraId, cuidadoraId });
     try {
-      const payload = await this._solicitar('/identity/link', {
+      const payload = await this._solicitar('/auth/link', {
         method: 'POST',
         body: JSON.stringify(cuerpo),
       });
@@ -162,10 +201,23 @@ export class CircleIdentityApiAdapter {
         ...remoto,
         portadoraId,
         cuidadoraId,
-        portadora: remoto.portadora || { identificador: portadoraId, nombre: null },
-        cuidadora: remoto.cuidadora || { identificador: cuidadoraId, nombre: null },
+        portadora: {
+          ...(remoto.portadora || {}),
+          identificador: portadoraId,
+          nombre: payload.carrier_name || remoto.portadora?.nombre || null,
+        },
+        cuidadora: {
+          ...(remoto.cuidadora || {}),
+          identificador: cuidadoraId,
+          nombre: payload.caregiver_name || remoto.cuidadora?.nombre || null,
+        },
       });
       await this._guardarCirculoLocal(circulo);
+      await this._guardarPulseraVinculada(cuidadoraId, {
+        portadoraId,
+        nombre: payload.carrier_name || circulo.portadora?.nombre,
+        estado: 'sincronizada',
+      });
       return circulo;
     } catch (error) {
       if (!this._debeUsarRespaldo(error)) throw error;
@@ -177,8 +229,13 @@ export class CircleIdentityApiAdapter {
         vinculoPendiente: true,
       });
       await this._guardarCirculoLocal(circulo);
+      await this._guardarPulseraVinculada(cuidadoraId, {
+        portadoraId,
+        estado: 'pendiente de sincronización',
+        pendiente: true,
+      });
       await this.almacenamiento.enqueueAction({
-        endpoint: '/identity/link',
+        endpoint: '/auth/link',
         method: 'POST',
         body: JSON.stringify(cuerpo),
       });
@@ -187,7 +244,7 @@ export class CircleIdentityApiAdapter {
   }
 
   /**
-   * Alias semántico del flujo B3, que comparte el endpoint público de vinculación identity.
+   * Alias semántico del flujo B3, que comparte la vinculación autenticada del círculo.
    * @param {{portadoraId: string, cuidadoraId: string}} vinculo - Identidades españolas.
    * @returns {Promise<Readonly<object>>} Círculo registrado o guardado localmente.
    */
