@@ -11,7 +11,7 @@ import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLauncher.jsx';
 /**
  * Plantilla Portadora que abre las rutas de assistant en modo inmersivo A1 y oculta
- * navegación ajena al marco; fuera de A1 muestra el lanzador flotante que dispara navegación.
+ * navegación ajena al marco; fuera de A1 muestra el lanzador Okey KAYRA en el encabezado.
  */
 export const CarrierMobileTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, immersive = false, showAssistantLauncher = true, }) => {
     const { width } = useWindowDimensions();
@@ -28,12 +28,19 @@ export const CarrierMobileTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRo
         <View style={styles.mainColumn}>
           {!immersive ? (
             <View style={styles.topUtility}>
-              <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
-                <Typography variant="micro" color={colors.nightSlate}>⚡ Simulador IoT ESP32</Typography>
-              </Pressable>
-              {isMobile ? (<RoleSwitchPill currentRole="carrier" onPress={onSwitchRole}/>) : (<Typography variant="caption" color={colors.mutedText}>
-                  Formato {format} · Vista Portadora ({carrierId})
-                </Typography>)}
+              <View style={styles.topUtilityRow}>
+                <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
+                  <Typography variant="micro" color={colors.nightSlate}>⚡ Simulador IoT ESP32</Typography>
+                </Pressable>
+                {showAssistantLauncher ? (
+                  <AsistenteOkeyKayraLauncher role="Portadora" style={styles.headerAssistantLauncher} />
+                ) : null}
+              </View>
+              <View style={styles.topUtilityMeta}>
+                {isMobile ? (<RoleSwitchPill currentRole="carrier" onPress={onSwitchRole}/>) : (<Typography variant="caption" color={colors.mutedText}>
+                    Formato {format} · Vista Portadora ({carrierId})
+                  </Typography>)}
+              </View>
             </View>
           ) : null}
 
@@ -52,9 +59,6 @@ export const CarrierMobileTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRo
             </ScrollView>
           )}
 
-          {showAssistantLauncher && !immersive ? (
-            <AsistenteOkeyKayraLauncher role="Portadora" style={[styles.assistantLauncher, isMobile && styles.mobileAssistantLauncher]} />
-          ) : null}
           {isMobile && !immersive ? (<BottomNavigationBar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab}/>) : null}
         </View>
       </View>
@@ -76,26 +80,36 @@ const styles = StyleSheet.create({
     immersiveContent: {
         flex: 1,
     },
-    assistantLauncher: {
-        position: 'absolute',
-        right: spacing.lg,
-        bottom: spacing.lg,
-        zIndex: 20,
-    },
-    mobileAssistantLauncher: {
-        bottom: 82,
-    },
     topUtility: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
+        gap: spacing.sm,
         paddingHorizontal: spacing.lg,
         paddingVertical: spacing.sm,
         backgroundColor: colors.surface,
         borderBottomWidth: 1,
         borderBottomColor: colors.borderLight,
+    },
+    topUtilityRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
         gap: spacing.sm,
         flexWrap: 'wrap',
+    },
+    topUtilityMeta: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: spacing.sm,
+    },
+    headerAssistantLauncher: {
+        minHeight: 34,
+        marginLeft: 'auto',
+        paddingHorizontal: spacing.sm,
+        gap: spacing.xs,
+        backgroundColor: colors.mintTint,
+        borderColor: '#99F6E4',
+        shadowOpacity: 0,
+        elevation: 0,
     },
     simPill: {
         backgroundColor: colors.amberTint,

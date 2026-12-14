@@ -11,7 +11,7 @@ import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLauncher.jsx';
 /**
  * Plantilla Cuidadora que presenta B1 Inicio/Guía en modo inmersivo y ubica el
- * lanzador Okey KAYRA en las demás rutas; recibe el estado de navegación y dispara sus eventos.
+ * lanzador Okey KAYRA en el encabezado de las demás rutas; recibe la navegación y dispara sus eventos.
  */
 export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, immersive = false, showAssistantLauncher = true, }) => {
     const { width } = useWindowDimensions();
@@ -28,12 +28,19 @@ export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitc
         <View style={styles.mainColumn}>
           {!immersive ? (
             <View style={styles.topUtility}>
-              <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
-                <Typography variant="micro" color={colors.nightSlate}>⚡ Simulador IoT ESP32</Typography>
-              </Pressable>
-              {isMobile ? (<RoleSwitchPill currentRole="caregiver" onPress={onSwitchRole}/>) : (<Typography variant="caption" color={colors.mutedText}>
-                  Formato {format} · Consola Familiar ({caregiverId})
-                </Typography>)}
+              <View style={styles.topUtilityRow}>
+                <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
+                  <Typography variant="micro" color={colors.nightSlate}>⚡ Simulador IoT ESP32</Typography>
+                </Pressable>
+                {showAssistantLauncher ? (
+                  <AsistenteOkeyKayraLauncher role="Cuidadora" style={styles.headerAssistantLauncher} />
+                ) : null}
+              </View>
+              <View style={styles.topUtilityMeta}>
+                {isMobile ? (<RoleSwitchPill currentRole="caregiver" onPress={onSwitchRole}/>) : (<Typography variant="caption" color={colors.mutedText}>
+                    Formato {format} · Consola Familiar ({caregiverId})
+                  </Typography>)}
+              </View>
             </View>
           ) : null}
 
@@ -51,9 +58,6 @@ export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitc
             </ScrollView>
           )}
 
-          {showAssistantLauncher && !immersive ? (
-            <AsistenteOkeyKayraLauncher role="Cuidadora" style={[styles.assistantLauncher, isMobile && styles.mobileAssistantLauncher]} />
-          ) : null}
           {isMobile && !immersive ? (<BottomNavigationBar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab}/>) : null}
         </View>
       </View>
@@ -75,26 +79,36 @@ const styles = StyleSheet.create({
     immersiveContent: {
         flex: 1,
     },
-    assistantLauncher: {
-        position: 'absolute',
-        right: spacing.lg,
-        bottom: spacing.lg,
-        zIndex: 20,
-    },
-    mobileAssistantLauncher: {
-        bottom: 82,
-    },
     topUtility: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
+        gap: spacing.sm,
         paddingHorizontal: spacing.lg,
         paddingVertical: spacing.sm,
         backgroundColor: colors.surface,
         borderBottomWidth: 1,
         borderBottomColor: colors.borderLight,
+    },
+    topUtilityRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
         gap: spacing.sm,
         flexWrap: 'wrap',
+    },
+    topUtilityMeta: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: spacing.sm,
+    },
+    headerAssistantLauncher: {
+        minHeight: 34,
+        marginLeft: 'auto',
+        paddingHorizontal: spacing.sm,
+        gap: spacing.xs,
+        backgroundColor: colors.mintTint,
+        borderColor: '#99F6E4',
+        shadowOpacity: 0,
+        elevation: 0,
     },
     simPill: {
         backgroundColor: colors.amberTint,
