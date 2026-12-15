@@ -1,4 +1,5 @@
 import { FINALIDADES_CONSENTIMIENTO, crearFinalidadConsentimiento } from './valueObjects';
+import { VinculoFamiliarCreado, ConsentimientoActualizado, ConsentimientoRevocado } from './events';
 
 export const ESTADOS_CONSENTIMIENTO = Object.freeze({
   OTORGADO: 'otorgado',
@@ -132,18 +133,107 @@ export class ConsentimientoLOPDP {
   }
 }
 
-/** Raíz de agregado; protege el consentimiento antes de exponer datos sensibles. */
+/** Finalidades que deben estar otorgadas para crear un vínculo (mínimo LOPDP del flujo 05 Tu privacidad). */
+export const FINALIDADES_REQUERIDAS_VINCULO = Object.freeze(['ubicacion']);
+
+const valorDe = (identificador) => (typeof identificador === 'object' ? identificador?.valor : identificador);
+const tipoDe = (persona) => persona?.identificador?.tipo;
+
+/**
+ * Raíz de agregado VinculoFamiliar.
+ * Protege las invariantes de la relación Portadora–Cuidadora y el consentimiento
+ * antes de exponer datos sensibles. Acumula sus eventos para que la aplicación los publique.
+ */
 export class VinculoFamiliar {
-  constructor({ identificador, portadora, cuidadora, consentimiento }) {
+  /**
+   * Reconstruye un vínculo existente (por ejemplo, desde un repositorio). No emite eventos.
+   * Para un vínculo NUEVO usar VinculoFamiliar.crear(...).
+   */
+  constructor({ identificador, portadora, cuidadora, consentimiento, creadoEn = null }) {
     if (!identificador || !portadora || !cuidadora) throw new Error('VinculoFamiliar requiere identificador, Portadora y Cuidadora.');
+    if (tipoDe(portadora) && tipoDe(portadora) !== 'Portadora') throw new Error('La Portadora debe tener un identificador RKY-XXXX.');
+    if (tipoDe(cuidadora) && tipoDe(cuidadora) !== 'Cuidadora') throw new Error('La Cuidadora debe tener un identificador FAM-XXXX.');
     this.identificador = identificador;
     this.portadora = portadora;
     this.cuidadora = cuidadora;
     this.consentimiento = consentimiento;
-    this.creadoEn = new Date().toISOString();
+    this.creadoEn = creadoEn || new Date().toISOString();
+    this._eventos = [];
   }
+
+  /**
+   * Crea un vínculo NUEVO. Falla si el consentimiento exigido no está vigente.
+   * @param {object} datos - Mismos datos que el constructor.
+   * @param {string[]} [finalidadesRequeridas] - Finalidades que deben estar otorgadas.
+   * @returns {VinculoFamiliar}
+   */
+  static crear(datos, finalidadesRequeridas = FINALIDADES_REQUERIDAS_VINCULO) {
+    const { consentimiento } = datos;
+    if (!(consentimiento instanceof ConsentimientoLOPDP)) {
+      throw new Error('VinculoFamiliar requiere un ConsentimientoLOPDP.');
+    }
+    finalidadesRequeridas.forEach((finalidad) => {
+      const decision = consentimiento.decidir(finalidad);
+      if (!decision.permitido) {
+        throw new Error(`No se puede crear el vínculo: ${decision.motivo} (${decision.finalidad}).`);
+      }
+    });
+    const vinculo = new VinculoFamiliar(datos);
+    vinculo._registrarEvento(VinculoFamiliarCreado({
+      identificador: valorDe(vinculo.identificador),
+      portadoraId: valorDe(vinculo.portadora.identificador),
+      cuidadoraId: valorDe(vinculo.cuidadora.identificador),
+    }));
+    return vinculo;
+  }
+
+  _registrarEvento(evento) {
+    this._eventos.push(evento);
+  }
+
+  /** Otorga una finalidad y registra ConsentimientoActualizado. */
+  otorgarFinalidad(finalidad) {
+    if (!this.consentimiento) throw new Error('El vínculo no tiene ConsentimientoLOPDP.');
+    const valor = this.consentimiento.otorgar(finalidad);
+    this._registrarEvento(ConsentimientoActualizado({
+      consentimientoId: this.consentimiento.id,
+      titularId: this.consentimiento.titularId,
+      finalidad: valor,
+      estado: this.consentimiento.estadoDe(valor),
+      versionTexto: this.consentimiento.version,
+    }));
+    return this.consentimiento.decidir(valor);
+  }
+
+  /** Revoca una finalidad (o todas si no se indica) y registra ConsentimientoRevocado. */
+  revocarFinalidad(finalidad) {
+    if (!this.consentimiento) throw new Error('El vínculo no tiene ConsentimientoLOPDP.');
+    const finalidades = this.consentimiento.revocar(finalidad);
+    this._registrarEvento(ConsentimientoRevocado({
+      consentimientoId: this.consentimiento.id,
+      titularId: this.consentimiento.titularId,
+      finalidades,
+    }));
+    return finalidades;
+  }
+
+  /** Decisión explícita: ¿se puede compartir esta finalidad con la Cuidadora? */
+  puedeCompartir(finalidad) {
+    if (!this.consentimiento) {
+      return Object.freeze({ permitido: false, finalidad, estado: 'no_otorgado', motivo: 'El vínculo no tiene consentimiento.' });
+    }
+    return this.consentimiento.decidir(finalidad);
+  }
+
   compartir(tipo, dato) {
     if (!this.consentimiento?.permiteCompartir(tipo)) throw new Error(`ConsentimientoLOPDP no activo para compartir ${tipo}.`);
     return Object.freeze({ destinataria: this.cuidadora.identificador, tipo, dato });
+  }
+
+  /** Devuelve los eventos pendientes y vacía la lista (la aplicación los publica después de guardar). */
+  extraerEventos() {
+    const eventos = Object.freeze([...this._eventos]);
+    this._eventos = [];
+    return eventos;
   }
 }
