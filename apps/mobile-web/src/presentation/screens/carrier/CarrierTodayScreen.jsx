@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
+import { BookOpen, Sparkles } from 'lucide-react-native';
+import { colors, getViewportFormat, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { BadgePill } from '../../components/atoms/BadgePill.jsx';
 import { CardSurface } from '../../components/atoms/CardSurface.jsx';
@@ -30,32 +31,36 @@ export const CarrierTodayScreen = () => {
     return (
         <View style={styles.root}>
             <CardSurface tone="surface" radius="feature" padding={spacing.lg} style={styles.heroCard}>
-                <View style={styles.heroTop}>
-                    <View style={styles.heroInfo}>
-                        <HeaderGreeting
-                            name={snapshot.carrier.full_name}
-                            subtitle={`Conectada con ${snapshot.caregiver.full_name}`}
-                            initials={snapshot.carrier.full_name.slice(0, 1).toUpperCase()}
-                        />
-                        <View style={styles.pointsRow}>
-                            <BadgePill label={`✨ ${snapshot.gamification.calm_points} pts`} tone="amber" />
-                        </View>
-                    </View>
+                {/* Nivel 1: Saludo y vínculo a ancho completo (sin encimarse) */}
+                <HeaderGreeting
+                    name={snapshot.carrier.full_name}
+                    subtitle={`Conectada con ${snapshot.caregiver.full_name}`}
+                    initials={snapshot.carrier.full_name.slice(0, 1).toUpperCase()}
+                />
+
+                <View style={styles.heroDivider} />
+
+                {/* Nivel 2: Puntos a la izquierda + Asistente y Guía alineados a la derecha */}
+                <View style={styles.heroFooter}>
+                    <BadgePill label={`✨ ${snapshot.gamification.calm_points} pts`} tone="amber" />
 
                     <View style={styles.quickActions}>
                         <Pressable
                             onPress={() => navigateSafe('/assistant')}
-                            style={({ pressed }) => [styles.assistantBtn, pressed && { opacity: 0.88 }]}
+                            style={({ pressed }) => [styles.assistantBtn, pressed && styles.btnPressed]}
                         >
+                            <Sparkles size={14} color={colors.white} />
                             <Typography variant="captionBold" color={colors.white}>
-                                ✨ Asistente
+                                Asistente
                             </Typography>
                         </Pressable>
+
                         <Pressable
                             onPress={() => navigateSafe('/guide')}
-                            style={({ pressed }) => [styles.guideBtn, pressed && { opacity: 0.88 }]}
+                            style={({ pressed }) => [styles.guideBtn, pressed && styles.btnPressed]}
                         >
-                            <Typography variant="captionBold" color={colors.nightSlate}>
+                            <BookOpen size={14} color={colors.primaryTeal} />
+                            <Typography variant="captionBold" color={colors.primaryTeal}>
                                 Guía
                             </Typography>
                         </Pressable>
@@ -95,37 +100,44 @@ const styles = StyleSheet.create({
     heroCard: {
         gap: spacing.md,
     },
-    heroTop: {
+    heroDivider: {
+        height: 1,
+        backgroundColor: colors.borderLight,
+    },
+    heroFooter: {
         flexDirection: 'row',
+        alignItems: 'center',
         justifyContent: 'space-between',
-        alignItems: 'flex-start',
         gap: spacing.sm,
     },
-    heroInfo: {
-        flex: 1,
-        gap: spacing.xs,
-    },
-    pointsRow: {
-        alignSelf: 'flex-start',
-        marginTop: 2,
-    },
     quickActions: {
-        gap: spacing.xs,
-        alignItems: 'flex-end',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs + 2,
     },
     assistantBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        height: 32,
         backgroundColor: colors.primaryTeal,
-        paddingHorizontal: spacing.sm + 2,
-        paddingVertical: 6,
-        borderRadius: 999,
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.pill,
     },
     guideBtn: {
-        backgroundColor: colors.surface,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        height: 32,
+        backgroundColor: colors.mintTint,
         borderWidth: 1,
-        borderColor: colors.borderLight,
-        paddingHorizontal: spacing.sm + 4,
-        paddingVertical: 6,
-        borderRadius: 999,
+        borderColor: '#99F6E4',
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.pill,
+    },
+    btnPressed: {
+        opacity: 0.85,
+        transform: [{ scale: 0.98 }],
     },
     columns: {
         gap: spacing.lg,
