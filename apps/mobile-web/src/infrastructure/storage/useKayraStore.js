@@ -430,19 +430,21 @@ export const useKayraStore = create((set, get) => ({
             });
         }
     },
-    sendCareRequest: async (requestType) => {
+    sendCareRequest: async (requestType, note = '') => {
         const { snapshot } = get();
         const carrierId = snapshot.carrier.unique_id;
         const isTalk = requestType === 'need_to_talk';
+        const caregiverLabel = snapshot.caregiver.full_name || 'tu acompañante';
         const newReq = {
             request_id: `REQ-${Date.now().toString(36).toUpperCase()}`,
             carrier_id: carrierId,
             caregiver_id: snapshot.caregiver.unique_id,
             request_type: requestType,
-            title: isTalk ? 'Mamá, necesito hablar' : 'Mamá, voy por acá · Acompáñeme',
+            title: isTalk ? `Quiero hablar con ${caregiverLabel}` : `Acompáñame en la ruta · ${caregiverLabel}`,
             message: isTalk
-                ? `${snapshot.carrier.full_name} solicitó hablar contigo ahora mismo.`
-                : `${snapshot.carrier.full_name} inició acompañamiento de ruta en ${snapshot.telemetry.location_label}.`,
+                ? `${snapshot.carrier.full_name} quiere conversar contigo y compartió su ubicación.`
+                : `${snapshot.carrier.full_name} compartió su recorrido en ${snapshot.telemetry.location_label}.`,
+            note: note || undefined,
             latitude: snapshot.telemetry.latitude,
             longitude: snapshot.telemetry.longitude,
             location_label: snapshot.telemetry.location_label,
@@ -456,23 +458,24 @@ export const useKayraStore = create((set, get) => ({
                 category: 'communication',
                 title: newReq.title,
                 detail: newReq.message,
-                severity: isTalk ? 'critical' : 'info',
+                severity: isTalk ? 'warning' : 'info',
             }),
         };
         set({
             snapshot: nextSnap,
-            banner: {
-                id: `b-${Date.now()}`,
-                tone: isTalk ? 'coral' : 'teal',
-                title: isTalk ? '📞 Solicitud prioritaria enviada' : '📍 Ruta compartida con Mamá Elena',
-                message: isTalk
-                    ? `${snapshot.caregiver.full_name} recibió tu aviso urgente con tu ubicación.`
-                    : 'Acompañamiento en vivo activado en tu mapa.',
-            },
+            banner: null,
         });
+
         await offlineStorage.saveSnapshotCache(carrierId, nextSnap);
         try {
-            const saved = await kayraApi.sendCareRequest(carrierId, requestType, snapshot.telemetry.latitude, snapshot.telemetry.longitude, snapshot.telemetry.location_label);
+            const saved = await kayraApi.sendCareRequest(
+                carrierId,
+                requestType,
+                snapshot.telemetry.latitude,
+                snapshot.telemetry.longitude,
+                snapshot.telemetry.location_label,
+                note || undefined
+            );
             set((s) => ({
                 backendOnline: true,
                 snapshot: {
@@ -491,6 +494,7 @@ export const useKayraStore = create((set, get) => ({
                     latitude: snapshot.telemetry.latitude,
                     longitude: snapshot.telemetry.longitude,
                     location_label: snapshot.telemetry.location_label,
+                    ...(note ? { note } : {}),
                 }),
             });
             const q = await offlineStorage.listQueuedActions();

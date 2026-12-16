@@ -1,0 +1,296 @@
+﻿
+==================== FILE: apps/mobile-web/src/presentation/screens/shared/AsistenteOkeyKayraGuideScreen.jsx ====================
+
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
+import { Button } from '../../components/atoms/Button.jsx';
+import { CardSurface } from '../../components/atoms/CardSurface.jsx';
+import { Typography } from '../../components/atoms/Typography.jsx';
+
+/**
+ * Pantalla accesible del marco A1 Guía (#29:212) o B1 Guía (#29:420).
+ * Recibe rol y pasos ya resueltos por ObtenerGuiaAsistente desde la pantalla padre,
+ * muestra una secuencia táctil por pasos y dispara volver, avanzar y repetir lectura.
+ */
+export const AsistenteOkeyKayraGuideScreen = ({ role, steps = [], onBack, onRepeat }) => {
+  const [stepIndex, setStepIndex] = useState(0);
+  const currentStep = steps[stepIndex];
+  const roleTitle = role === 'Cuidadora' ? 'En Vivo' : 'Hoy';
+  const progressLabel = useMemo(
+    () => currentStep ? `Paso ${stepIndex + 1} de ${steps.length}` : 'Guía visual',
+    [currentStep, stepIndex, steps.length],
+  );
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <View style={styles.brandMark}><Typography variant="h2" color={colors.primaryTeal}>K</Typography></View>
+        <View style={styles.identity}>
+          <Typography variant="h2">{role === 'Cuidadora' ? 'Mamá Elena' : 'Hola, Camila'}</Typography>
+          <Typography variant="micro" color={colors.mutedText}>{role} · Guía accesible</Typography>
+        </View>
+        <View style={styles.headerPill}><Typography variant="micro" color={colors.primaryTeal}>🎙️ Okey KAYRA</Typography></View>
+      </View>
+
+      <CardSurface radius="feature" padding={spacing.lg} style={styles.guideCard}>
+        <View style={styles.orbHalo}>
+          <View style={styles.orb}><Typography style={styles.orbEmoji}>〰️</Typography></View>
+        </View>
+        <Typography variant="micro" color={colors.primaryTeal} align="center">GUÍA VISUAL</Typography>
+        <Typography variant="display" align="center" style={styles.title}>
+          {currentStep?.titulo || `Estás en ${roleTitle}`}
+        </Typography>
+        <Typography variant="body" color={colors.mutedText} align="center" style={styles.instruction}>
+          {currentStep?.instruccion || 'La guía se está preparando. Vuelve al inicio para continuar.'}
+        </Typography>
+        <Typography variant="caption" color={colors.primaryTeal} align="center" accessibilityLiveRegion="polite">
+          {progressLabel}
+        </Typography>
+      </CardSurface>
+
+      <View style={styles.stepList} accessibilityRole="list" accessibilityLabel="Pasos de la guía">
+        {steps.map((step, index) => (
+          <Pressable
+            key={`${step.numero}-${step.titulo}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: index === stepIndex }}
+            accessibilityLabel={`Paso ${step.numero}: ${step.titulo}. ${step.instruccion}`}
+            onPress={() => setStepIndex(index)}
+            style={[styles.stepRow, index === stepIndex && styles.stepRowSelected]}
+          >
+            <View style={[styles.stepNumber, index === stepIndex && styles.stepNumberSelected]}>
+              <Typography variant="bodyBold" color={index === stepIndex ? colors.white : colors.primaryTeal}>{step.numero}</Typography>
+            </View>
+            <View style={styles.stepText}>
+              <Typography variant="bodyBold">{step.titulo}</Typography>
+              <Typography variant="caption" color={colors.mutedText}>{step.instruccion}</Typography>
+            </View>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={styles.actions}>
+        <Button label="‹  Volver" variant="outline" fullWidth={false} onPress={onBack} style={styles.backButton} />
+        <Button label="Repetir guía" variant="primary" fullWidth={false} onPress={onRepeat} style={styles.repeatButton} />
+        {stepIndex < steps.length - 1 ? (
+          <Button label="Siguiente paso  ›" variant="outline" fullWidth={false} onPress={() => setStepIndex((index) => Math.min(index + 1, steps.length - 1))} style={styles.nextButton} />
+        ) : null}
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, gap: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, backgroundColor: '#F0FDF9' },
+  header: { minHeight: 65, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  brandMark: { width: 46, height: 46, borderRadius: radii.card, backgroundColor: '#E7F7EF', alignItems: 'center', justifyContent: 'center' },
+  identity: { flex: 1, gap: 2 },
+  headerPill: { backgroundColor: '#CDEDE1', borderWidth: 1, borderColor: '#B6DDD0', borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 11 },
+  guideCard: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.lg, backgroundColor: '#F8FFFC', borderRadius: 28 },
+  orbHalo: { width: 156, height: 144, borderRadius: 78, backgroundColor: '#BBEADD', alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
+  orb: { width: 120, height: 120, borderRadius: 42, backgroundColor: colors.primaryTeal, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-5deg' }] },
+  orbEmoji: { color: colors.white, fontSize: 44 },
+  title: { fontSize: 28, lineHeight: 34, marginTop: 2 },
+  instruction: { maxWidth: 310, lineHeight: 22 },
+  stepList: { gap: spacing.sm },
+  stepRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.borderLight },
+  stepRowSelected: { backgroundColor: '#DDF3EB', borderColor: '#9CCFC0' },
+  stepNumber: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E7F7EF' },
+  stepNumberSelected: { backgroundColor: colors.primaryTeal },
+  stepText: { flex: 1, gap: 2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
+  backButton: { flexGrow: 1 },
+  repeatButton: { flexGrow: 1 },
+  nextButton: { flexGrow: 1 },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/components/molecules/AsistenteOkeyKayraLauncher.jsx ====================
+
+import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
+import { Typography } from '../atoms/Typography.jsx';
+
+/**
+ * Molécula lanzadora autocontenida inspirada en la píldora Okey KAYRA de A1/B1.
+ * Recibe el rol activo de la plantilla y dispara navegación Expo Router a su pantalla
+ * correspondiente; no consulta estado global ni depende del caso de uso del asistente.
+ */
+export const AsistenteOkeyKayraLauncher = ({ role = 'Portadora', style }) => {
+  const router = useRouter();
+  const route = role === 'Cuidadora' ? '/(caregiver)/assistant' : '/(carrier)/assistant';
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Abrir asistente Okey KAYRA para ${role}`}
+      onPress={() => router.push(route)}
+      style={({ pressed }) => [styles.pill, pressed && styles.pressed, style]}
+    >
+      <View style={styles.wave} aria-hidden={true}>
+        <View style={[styles.bar, styles.barShort]} />
+        <View style={[styles.bar, styles.barTall]} />
+        <View style={[styles.bar, styles.barMedium]} />
+      </View>
+      <Typography variant="caption" color={colors.primaryTeal}>
+        🎙️ Okey KAYRA
+      </Typography>
+    </Pressable>
+  );
+};
+
+const styles = StyleSheet.create({
+  pill: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: '#CDEDE1',
+    borderColor: '#B6DDD0',
+    borderWidth: 1,
+    borderRadius: radii.pill,
+    shadowColor: '#0B2926',
+    shadowOpacity: 0.13,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 9,
+    elevation: 5,
+  },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
+  wave: { height: 22, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  bar: { width: 3, borderRadius: 3, backgroundColor: colors.primaryTeal },
+  barShort: { height: 9 },
+  barTall: { height: 18 },
+  barMedium: { height: 13 },
+});
+
+
+==================== FILE: apps/mobile-web/src/application/kayraUseCases.js ====================
+
+import { Linking, Platform } from 'react-native';
+import { CONSTANTES_DOMINIO_KAYRA } from '../domain/rules.js';
+import { useKayraStore } from '../infrastructure/storage/useKayraStore.js';
+export const kayraUseCases = {
+    callEcu911: async () => {
+        const store = useKayraStore.getState();
+        store.setBanner({
+            id: `ecu-${Date.now()}`,
+            tone: 'coral',
+            title: '🚨 Conectando con ECU 911',
+            message: `Ubicación compartida: ${store.snapshot.telemetry.location_label}`,
+        });
+        if (Platform.OS !== 'web') {
+            const canOpen = await Linking.canOpenURL(`tel:${CONSTANTES_DOMINIO_KAYRA.ECU_911_NUMBER}`).catch(() => false);
+            if (canOpen) {
+                await Linking.openURL(`tel:${CONSTANTES_DOMINIO_KAYRA.ECU_911_NUMBER}`);
+            }
+        }
+    },
+    callLinea171Op6: async () => {
+        const store = useKayraStore.getState();
+        store.setBanner({
+            id: `l171-${Date.now()}`,
+            tone: 'teal',
+            title: '💚 Línea 171 · Opción 6 (MSP Ecuador)',
+            message: 'Derivación confidencial de apoyo psicológico y bienestar emocional.',
+        });
+        if (Platform.OS !== 'web') {
+            const canOpen = await Linking.canOpenURL('tel:171').catch(() => false);
+            if (canOpen) {
+                await Linking.openURL('tel:171');
+            }
+        }
+    },
+};
+
+
+==================== FILE: backend-python/app/application/use_cases/assistant_use_cases.py ====================
+
+"""Casos de uso del asistente: coordinan dominio y puertos sin conocer FastAPI."""
+
+# El flujo entra con nombres españoles ya traducidos por la ACL y sale como resultados de aplicación.
+from dataclasses import dataclass
+
+from app.application.ports.assistant_ports import AssistantAuditPort, CircleSupportNotifierPort
+from app.domain.assistant.lenguaje import (
+    AsistenteOkeyKayra,
+    ComandoAccesibleInterpretado,
+    ComandoRechazado,
+    IntencionAsistente,
+    PasoGuiaAccesible,
+    RespuestaAccesible,
+)
+
+
+@dataclass(frozen=True)
+class ResultadoInterpretacion:
+    """Resultado de aplicación que mantiene juntos respuesta accesible y evento."""
+
+    respuesta: RespuestaAccesible
+    evento: ComandoAccesibleInterpretado | ComandoRechazado
+
+
+@dataclass(frozen=True)
+class ResultadoAvisoCirculo:
+    """Confirmación de aplicación que aclara el alcance real del registro del aviso."""
+
+    registrado: bool
+    mensaje: str
+
+
+class InterpretarComandoAsistenteUseCase:
+    """Caso de uso que delega permisos en el agregado y audita su evento inmutable."""
+
+    def __init__(self, auditoria: AssistantAuditPort) -> None:
+        """Recibe el puerto de auditoría por inyección, sin importar su adaptador."""
+        self._auditoria = auditoria
+
+    def ejecutar(self, rol: str, intencion: IntencionAsistente) -> ResultadoInterpretacion:
+        """Interpreta una intención y registra solo el evento sin datos sensibles."""
+        agregado = AsistenteOkeyKayra(rol)
+        evento, respuesta = agregado.interpretar(intencion)
+        self._auditoria.registrar(evento)
+        return ResultadoInterpretacion(respuesta=respuesta, evento=evento)
+
+
+class ObtenerGuiaAsistenteUseCase:
+    """Caso de consulta que devuelve instrucciones puras del dominio para un rol."""
+
+    def ejecutar(self, rol: str) -> tuple[PasoGuiaAccesible, ...]:
+        """Obtiene la guía paso a paso sin requerir puertos de infraestructura."""
+        return AsistenteOkeyKayra.obtener_guia(rol)
+
+
+class RegistrarAvisoRapidoCirculoUseCase:
+    """Caso de uso que solicita registrar un aviso, sin simular el envío de SMS."""
+
+    _mensaje_registro = (
+        "Aviso registrado en la red de apoyo del círculo. "
+        "No se ha enviado SMS ni confirmado entrega por operadora."
+    )
+
+    def __init__(self, notificador: CircleSupportNotifierPort) -> None:
+        """Recibe el puerto que conoce cómo registrar avisos para el círculo."""
+        self._notificador = notificador
+
+    def ejecutar(
+        self,
+        id_portadora: str,
+        id_cuidadora: str | None,
+        mensaje: str,
+    ) -> ResultadoAvisoCirculo:
+        """Registra el aviso vía puerto y explicita que no existe envío SMS real."""
+        mensaje_normalizado = mensaje.strip()
+        # Invariante de aplicación: el registro necesita identificar a la Portadora origen.
+        if not id_portadora.strip():
+            raise ValueError("El aviso rápido requiere la identidad de la Portadora.")
+        # Invariante de aplicación: no se registra una alerta vacía en la red del círculo.
+        if not mensaje_normalizado:
+            raise ValueError("El aviso rápido requiere un mensaje no vacío.")
+        self._notificador.registrar_aviso(id_portadora, id_cuidadora, mensaje_normalizado)
+        return ResultadoAvisoCirculo(registrado=True, mensaje=self._mensaje_registro)
+

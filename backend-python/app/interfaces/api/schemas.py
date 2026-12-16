@@ -62,7 +62,7 @@ class CareRequestCreate(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     location_label: Optional[str] = None
-
+    note: Optional[str] = None
 
 class CareRequestStatusUpdate(BaseModel):
     status: CareRequestStatus

@@ -37,13 +37,14 @@ class CommunicationUseCases:
         self.realtime = realtime
 
     async def send_care_request(
-        self,
-        *,
-        carrier_id: str,
-        request_type: CareRequestType,
-        latitude: float | None = None,
-        longitude: float | None = None,
-        location_label: str | None = None,
+            self,
+            *,
+            carrier_id: str,
+            request_type: CareRequestType,
+            latitude: float | None = None,
+            longitude: float | None = None,
+            location_label: str | None = None,
+            note: str | None = None,
     ) -> dict:
         carrier = await self.identity_repo.get_carrier(carrier_id)
         caregiver_id = (
