@@ -1,0 +1,1152 @@
+﻿
+==================== FILE: apps/mobile-web/src/presentation/screens/carrier/CarrierRouteScreen.jsx ====================
+
+import React from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Calculator, Radio, ShieldCheck } from 'lucide-react-native';
+import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
+import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
+import { BadgePill } from '../../components/atoms/BadgePill.jsx';
+import { Button } from '../../components/atoms/Button.jsx';
+import { CardSurface } from '../../components/atoms/CardSurface.jsx';
+import { IconWrapper } from '../../components/atoms/IconWrapper.jsx';
+import { Typography } from '../../components/atoms/Typography.jsx';
+import { InteractiveGeoMap } from '../../components/organisms/InteractiveGeoMap.jsx';
+export const CarrierRouteScreen = () => {
+    const { width } = useWindowDimensions();
+    const format = getViewportFormat(width);
+    const isWide = format !== '9:16';
+    const snapshot = useKayraStore((s) => s.snapshot);
+    const setStealthVisible = useKayraStore((s) => s.setStealthModeVisible);
+    return (<View style={[styles.root, isWide && styles.rootWide]}>
+      <View style={[styles.mapCol, isWide && { flex: 1.3 }]}>
+        <InteractiveGeoMap telemetry={snapshot.telemetry} geofences={snapshot.geofences} watchdogStatus={snapshot.watchdog.status} carrierName={snapshot.carrier.full_name}/>
+      </View>
+
+      <View style={[styles.sideCol, isWide && { flex: 0.9 }]}>
+        <CardSurface tone={snapshot.watchdog.status === 'signal_lost' ? 'amber' : 'mint'} radius="card" padding={spacing.lg} style={styles.card}>
+          <View style={styles.row}>
+            <IconWrapper bg="#CCFBF1" size={42}>
+              <Radio size={20} color={colors.primaryTeal}/>
+            </IconWrapper>
+            <View style={{ flex: 1 }}>
+              <Typography variant="h2" color={colors.nightSlate}>
+                Continuidad Watchdog 60s
+              </Typography>
+              <Typography variant="caption" color={colors.mutedText}>
+                Respaldo automático vía SMS si pierdes datos móviles
+              </Typography>
+            </View>
+            <BadgePill label={snapshot.watchdog.status === 'online' ? 'Activo' : 'SMS Enviado'} tone={snapshot.watchdog.status === 'online' ? 'emerald' : 'amber'}/>
+          </View>
+          <Typography variant="body" color={colors.nightSlate}>
+            {snapshot.watchdog.status === 'signal_lost'
+            ? snapshot.watchdog.sms_fallback_message ||
+                'Señal interrumpida: última ubicación enviada por SMS a Mamá Elena.'
+            : `Última ubicación segura: ${snapshot.watchdog.last_location.label}.`}
+          </Typography>
+        </CardSurface>
+
+        <CardSurface tone="surface" radius="card" padding={spacing.lg} style={styles.card}>
+          <View style={styles.row}>
+            <IconWrapper bg="#F1F5F9" size={42}>
+              <ShieldCheck size={20} color={colors.primaryTeal}/>
+            </IconWrapper>
+            <View style={{ flex: 1 }}>
+              <Typography variant="h2" color={colors.nightSlate}>
+                Modo Silencioso Discreto
+              </Typography>
+              <Typography variant="caption" color={colors.mutedText}>
+                Camufla la app como una calculadora funcional; mantén &quot;=&quot; 3s para volver.
+              </Typography>
+            </View>
+          </View>
+          <Button label="Activar Modo Silencioso Discreto" variant="primary" icon={<Calculator size={18} color={colors.white}/>} onPress={() => setStealthVisible(true)}/>
+        </CardSurface>
+      </View>
+    </View>);
+};
+const styles = StyleSheet.create({
+    root: {
+        gap: spacing.lg,
+    },
+    rootWide: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+    },
+    mapCol: {
+        gap: spacing.lg,
+    },
+    sideCol: {
+        gap: spacing.lg,
+    },
+    card: {
+        gap: spacing.md,
+    },
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+    },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/screens/carrier/CarrierKawsayScreen.jsx ====================
+
+import React from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { kayraUseCases } from '../../../application/kayraUseCases.js';
+import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
+import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
+import { CardSurface } from '../../components/atoms/CardSurface.jsx';
+import { Typography } from '../../components/atoms/Typography.jsx';
+import { BadgeMedalItem } from '../../components/molecules/BadgeMedalItem.jsx';
+import { StreakPointsCounter } from '../../components/molecules/StreakPointsCounter.jsx';
+import { BehavioralBaselineCard } from '../../components/organisms/BehavioralBaselineCard.jsx';
+import { BreathingGameCircle } from '../../components/organisms/BreathingGameCircle.jsx';
+import { WeeklyRewardChest } from '../../components/organisms/WeeklyRewardChest.jsx';
+export const CarrierKawsayScreen = () => {
+    const { width } = useWindowDimensions();
+    const format = getViewportFormat(width);
+    const isWide = format !== '9:16';
+    const snapshot = useKayraStore((s) => s.snapshot);
+    const completeBreathing = useKayraStore((s) => s.completeBreathingSession);
+    const openWeeklyChest = useKayraStore((s) => s.openWeeklyChest);
+    return (<View style={styles.root}>
+      <CardSurface tone="surface" radius="card" padding={spacing.lg} style={styles.headerCard}>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Typography variant="h1" color={colors.nightSlate}>
+              Bienestar KAWSAY
+            </Typography>
+            <Typography variant="caption" color={colors.mutedText}>
+              Gamificación positiva sin penalizaciones · Meta semanal 300 pts
+            </Typography>
+          </View>
+          <StreakPointsCounter points={snapshot.gamification.calm_points} streakDays={snapshot.gamification.streak_days}/>
+        </View>
+      </CardSurface>
+
+      <View style={[styles.columns, isWide && styles.columnsWide]}>
+        <View style={[styles.col, isWide && { flex: 1 }]}>
+          <BehavioralBaselineCard kawsay={snapshot.kawsay} heartRateBpm={snapshot.telemetry.heart_rate_bpm} onCallLinea171={kayraUseCases.callLinea171Op6}/>
+
+          <WeeklyRewardChest points={snapshot.gamification.calm_points} goal={snapshot.gamification.weekly_goal} unlocked={snapshot.gamification.chest_unlocked} opened={snapshot.gamification.chest_opened} onOpenChest={openWeeklyChest}/>
+        </View>
+
+        <View style={[styles.col, isWide && { flex: 1 }]}>
+          <BreathingGameCircle onCompleteSession={completeBreathing}/>
+
+          <CardSurface radius="card" padding={spacing.lg} style={styles.badgesCard}>
+            <Typography variant="h2" color={colors.nightSlate}>
+              Insignias de Cuidado
+            </Typography>
+            <View style={styles.badgesList}>
+              {snapshot.gamification.badges.map((badge) => (<BadgeMedalItem key={badge.badge_id} badge={badge}/>))}
+            </View>
+          </CardSurface>
+        </View>
+      </View>
+    </View>);
+};
+const styles = StyleSheet.create({
+    root: {
+        gap: spacing.lg,
+    },
+    headerCard: {
+        gap: spacing.sm,
+    },
+    headerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.md,
+        flexWrap: 'wrap',
+    },
+    columns: {
+        gap: spacing.lg,
+    },
+    columnsWide: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+    },
+    col: {
+        gap: spacing.lg,
+    },
+    badgesCard: {
+        gap: spacing.md,
+    },
+    badgesList: {
+        gap: spacing.sm,
+    },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/screens/carrier/CarrierIdentityScreen.jsx ====================
+
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { PhoneCall } from 'lucide-react-native';
+import { kayraUseCases } from '../../../application/kayraUseCases.js';
+import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
+import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
+import { Button } from '../../components/atoms/Button.jsx';
+import { CardSurface } from '../../components/atoms/CardSurface.jsx';
+import { Typography } from '../../components/atoms/Typography.jsx';
+import { ConsentCheckboxRow } from '../../components/molecules/ConsentCheckboxRow.jsx';
+import { DevicePairingCard } from '../../components/organisms/DevicePairingCard.jsx';
+export const CarrierIdentityScreen = () => {
+    const snapshot = useKayraStore((s) => s.snapshot);
+    const updateConsent = useKayraStore((s) => s.updateConsent);
+    const setBanner = useKayraStore((s) => s.setBanner);
+    return (<View style={styles.root}>
+      <DevicePairingCard uniqueId={snapshot.carrier.unique_id} ownerName={snapshot.carrier.full_name} deviceMac={snapshot.carrier.device_mac} pairedName={`${snapshot.caregiver.full_name} (${snapshot.caregiver.unique_id})`} onCopied={() => setBanner({
+            id: `copy-${Date.now()}`,
+            tone: 'teal',
+            title: 'ID copiado',
+            message: `Comparte ${snapshot.carrier.unique_id} solo con tus familiares de confianza.`,
+        })}/>
+
+      <CardSurface radius="card" padding={spacing.lg} style={styles.card}>
+        <Typography variant="h2" color={colors.nightSlate}>
+          Privacidad y Consentimiento LOPDP (Revocable)
+        </Typography>
+        <Typography variant="caption" color={colors.mutedText}>
+          Ley Orgánica de Protección de Datos Personales · Puedes pausar o reactivar cada permiso al instante.
+        </Typography>
+
+        <ConsentCheckboxRow title="Compartir ubicación en tiempo real" description="Permite a Mamá Elena ver tu ruta segura y alertas Watchdog 60s." value={snapshot.consent.share_realtime_location} onChange={(val) => updateConsent({ share_realtime_location: val })}/>
+
+        <ConsentCheckboxRow title="Compartir pulso y bienestar KAWSAY" description="Permite alertas tempranas ante variaciones de descanso o check-ins." value={snapshot.consent.share_biometrics_and_kawsay} onChange={(val) => updateConsent({ share_biometrics_and_kawsay: val })}/>
+      </CardSurface>
+
+      <Button label="Llamar a ECU 911" variant="coral" icon={<PhoneCall size={18} color={colors.white}/>} onPress={kayraUseCases.callEcu911}/>
+    </View>);
+};
+const styles = StyleSheet.create({
+    root: {
+        gap: spacing.lg,
+    },
+    card: {
+        gap: spacing.md,
+    },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/screens/shared/AsistenteOkeyKayraGuideScreen.jsx ====================
+
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
+import { Button } from '../../components/atoms/Button.jsx';
+import { CardSurface } from '../../components/atoms/CardSurface.jsx';
+import { Typography } from '../../components/atoms/Typography.jsx';
+
+/**
+ * Pantalla accesible del marco A1 Guía (#29:212) o B1 Guía (#29:420).
+ * Recibe rol y pasos ya resueltos por ObtenerGuiaAsistente desde la pantalla padre,
+ * muestra una secuencia táctil por pasos y dispara volver, avanzar y repetir lectura.
+ */
+export const AsistenteOkeyKayraGuideScreen = ({ role, steps = [], onBack, onRepeat }) => {
+  const [stepIndex, setStepIndex] = useState(0);
+  const currentStep = steps[stepIndex];
+  const roleTitle = role === 'Cuidadora' ? 'En Vivo' : 'Hoy';
+  const progressLabel = useMemo(
+    () => currentStep ? `Paso ${stepIndex + 1} de ${steps.length}` : 'Guía visual',
+    [currentStep, stepIndex, steps.length],
+  );
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <View style={styles.brandMark}><Typography variant="h2" color={colors.primaryTeal}>K</Typography></View>
+        <View style={styles.identity}>
+          <Typography variant="h2">{role === 'Cuidadora' ? 'Mamá Elena' : 'Hola, Camila'}</Typography>
+          <Typography variant="micro" color={colors.mutedText}>{role} · Guía accesible</Typography>
+        </View>
+        <View style={styles.headerPill}><Typography variant="micro" color={colors.primaryTeal}>🎙️ Okey KAYRA</Typography></View>
+      </View>
+
+      <CardSurface radius="feature" padding={spacing.lg} style={styles.guideCard}>
+        <View style={styles.orbHalo}>
+          <View style={styles.orb}><Typography style={styles.orbEmoji}>〰️</Typography></View>
+        </View>
+        <Typography variant="micro" color={colors.primaryTeal} align="center">GUÍA VISUAL</Typography>
+        <Typography variant="display" align="center" style={styles.title}>
+          {currentStep?.titulo || `Estás en ${roleTitle}`}
+        </Typography>
+        <Typography variant="body" color={colors.mutedText} align="center" style={styles.instruction}>
+          {currentStep?.instruccion || 'La guía se está preparando. Vuelve al inicio para continuar.'}
+        </Typography>
+        <Typography variant="caption" color={colors.primaryTeal} align="center" accessibilityLiveRegion="polite">
+          {progressLabel}
+        </Typography>
+      </CardSurface>
+
+      <View style={styles.stepList} accessibilityRole="list" accessibilityLabel="Pasos de la guía">
+        {steps.map((step, index) => (
+          <Pressable
+            key={`${step.numero}-${step.titulo}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: index === stepIndex }}
+            accessibilityLabel={`Paso ${step.numero}: ${step.titulo}. ${step.instruccion}`}
+            onPress={() => setStepIndex(index)}
+            style={[styles.stepRow, index === stepIndex && styles.stepRowSelected]}
+          >
+            <View style={[styles.stepNumber, index === stepIndex && styles.stepNumberSelected]}>
+              <Typography variant="bodyBold" color={index === stepIndex ? colors.white : colors.primaryTeal}>{step.numero}</Typography>
+            </View>
+            <View style={styles.stepText}>
+              <Typography variant="bodyBold">{step.titulo}</Typography>
+              <Typography variant="caption" color={colors.mutedText}>{step.instruccion}</Typography>
+            </View>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={styles.actions}>
+        <Button label="‹  Volver" variant="outline" fullWidth={false} onPress={onBack} style={styles.backButton} />
+        <Button label="Repetir guía" variant="primary" fullWidth={false} onPress={onRepeat} style={styles.repeatButton} />
+        {stepIndex < steps.length - 1 ? (
+          <Button label="Siguiente paso  ›" variant="outline" fullWidth={false} onPress={() => setStepIndex((index) => Math.min(index + 1, steps.length - 1))} style={styles.nextButton} />
+        ) : null}
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, gap: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, backgroundColor: '#F0FDF9' },
+  header: { minHeight: 65, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  brandMark: { width: 46, height: 46, borderRadius: radii.card, backgroundColor: '#E7F7EF', alignItems: 'center', justifyContent: 'center' },
+  identity: { flex: 1, gap: 2 },
+  headerPill: { backgroundColor: '#CDEDE1', borderWidth: 1, borderColor: '#B6DDD0', borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 11 },
+  guideCard: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.lg, backgroundColor: '#F8FFFC', borderRadius: 28 },
+  orbHalo: { width: 156, height: 144, borderRadius: 78, backgroundColor: '#BBEADD', alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
+  orb: { width: 120, height: 120, borderRadius: 42, backgroundColor: colors.primaryTeal, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-5deg' }] },
+  orbEmoji: { color: colors.white, fontSize: 44 },
+  title: { fontSize: 28, lineHeight: 34, marginTop: 2 },
+  instruction: { maxWidth: 310, lineHeight: 22 },
+  stepList: { gap: spacing.sm },
+  stepRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.borderLight },
+  stepRowSelected: { backgroundColor: '#DDF3EB', borderColor: '#9CCFC0' },
+  stepNumber: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E7F7EF' },
+  stepNumberSelected: { backgroundColor: colors.primaryTeal },
+  stepText: { flex: 1, gap: 2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
+  backButton: { flexGrow: 1 },
+  repeatButton: { flexGrow: 1 },
+  nextButton: { flexGrow: 1 },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/components/organisms/InteractiveGeoMap.jsx ====================
+
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop, Text as SvgText, } from 'react-native-svg';
+import { MapPin, ShieldCheck, AlertTriangle } from 'lucide-react-native';
+import { evaluarRiesgoGeocerca } from '../../../domain/safety/services.js';
+import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
+import { BadgePill } from '../atoms/BadgePill.jsx';
+import { CardSurface } from '../atoms/CardSurface.jsx';
+import { Typography } from '../atoms/Typography.jsx';
+/**
+ * Vector interactive GeoMap built with react-native-svg.
+ * Works 100% identically in Expo Go (iOS/Android) and React Native Web without API keys.
+ */
+export const InteractiveGeoMap = ({ telemetry, geofences, watchdogStatus, carrierName = 'Camila', }) => {
+    const [selectedZone, setSelectedZone] = useState(null);
+    const risk = evaluarRiesgoGeocerca(telemetry.latitude, telemetry.longitude, geofences);
+    // Project Quito demo coordinates onto 360x220 SVG viewport
+    const projectPoint = (lat, lon) => {
+        const minLat = -0.194;
+        const maxLat = -0.168;
+        const minLon = -78.498;
+        const maxLon = -78.462;
+        const x = ((lon - minLon) / (maxLon - minLon)) * 320 + 20;
+        const y = (1 - (lat - minLat) / (maxLat - minLat)) * 180 + 20;
+        return {
+            x: Math.max(24, Math.min(336, x)),
+            y: Math.max(24, Math.min(196, y)),
+        };
+    };
+    const carrierPos = projectPoint(telemetry.latitude, telemetry.longitude);
+    const homePos = projectPoint(-0.1725, -78.481);
+    const campusPos = projectPoint(-0.1807, -78.4678);
+    return (<CardSurface radius="feature" padding={spacing.md} style={styles.container}>
+      <View style={styles.headerRow}>
+        <View style={styles.titleRow}>
+          <MapPin size={18} color={colors.primaryTeal}/>
+          <Typography variant="h3" color={colors.nightSlate}>
+            Mapa Vectorial en Vivo · RIKUY
+          </Typography>
+        </View>
+        <BadgePill label={watchdogStatus === 'signal_lost'
+            ? 'Última ubicación guardada'
+            : risk.risk === 'dangerous'
+                ? 'Sector de precaución'
+                : 'Zona Segura'} tone={watchdogStatus === 'signal_lost' || risk.risk === 'dangerous'
+            ? 'amber'
+            : 'emerald'}/>
+      </View>
+
+      <View style={styles.svgBox}>
+        <Svg width="100%" height={220} viewBox="0 0 360 220">
+          <Defs>
+            <RadialGradient id="safeZoneGrad" cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor="#10B981" stopOpacity="0.32"/>
+              <Stop offset="100%" stopColor="#10B981" stopOpacity="0.06"/>
+            </RadialGradient>
+            <RadialGradient id="dangerZoneGrad" cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor="#F59E0B" stopOpacity="0.36"/>
+              <Stop offset="100%" stopColor="#E11D48" stopOpacity="0.08"/>
+            </RadialGradient>
+          </Defs>
+
+          {/* Fondo mapa urbano estilizado */}
+          <Rect x="0" y="0" width="360" height="220" rx="16" fill="#F0FDFA"/>
+          {[40, 80, 120, 160, 200, 240, 280, 320].map((gx) => (<Line key={`vx-${gx}`} x1={gx} y1={0} x2={gx} y2={220} stroke="#CCFBF1" strokeWidth="1"/>))}
+          {[40, 80, 120, 160, 200].map((gy) => (<Line key={`hy-${gy}`} x1={0} y1={gy} x2={360} y2={gy} stroke="#CCFBF1" strokeWidth="1"/>))}
+
+          {/* Avenidas principales estilizadas */}
+          <Path d="M 15 170 Q 150 130 345 75" stroke="#CBD5E1" strokeWidth="5" fill="none" strokeLinecap="round"/>
+          <Path d="M 85 15 Q 115 110 175 205" stroke="#CBD5E1" strokeWidth="4" fill="none" strokeLinecap="round"/>
+
+          {/* Geocercas interactivas */}
+          {geofences.map((zone) => {
+            const p = projectPoint(zone.latitude, zone.longitude);
+            const isDanger = zone.risk_level === 'dangerous';
+            const radiusPx = Math.max(28, Math.min(54, zone.radius_meters / 12));
+            return (<React.Fragment key={zone.zone_id}>
+                <Circle cx={p.x} cy={p.y} r={radiusPx} fill={isDanger ? 'url(#dangerZoneGrad)' : 'url(#safeZoneGrad)'} stroke={isDanger ? '#F59E0B' : '#10B981'} strokeWidth="1.8" strokeDasharray={isDanger ? '5 4' : undefined}/>
+                <SvgText x={p.x} y={p.y + radiusPx + 11} fontSize="9.5" fontWeight="600" fill={isDanger ? '#B45309' : '#047857'} textAnchor="middle">
+                  {zone.name.split('·')[0].trim()}
+                </SvgText>
+              </React.Fragment>);
+        })}
+
+          {/* Ruta punteada de acompañamiento */}
+          <Path d={`M ${homePos.x} ${homePos.y} Q ${(homePos.x + campusPos.x) / 2} ${homePos.y + 18} ${campusPos.x} ${campusPos.y} T ${carrierPos.x} ${carrierPos.y}`} stroke="#0F766E" strokeWidth="2.8" strokeDasharray="6 5" fill="none" strokeLinecap="round"/>
+
+          {/* Marcador en vivo de Camila */}
+          <Circle cx={carrierPos.x} cy={carrierPos.y} r="16" fill={watchdogStatus === 'signal_lost'
+            ? 'rgba(245,158,11,0.28)'
+            : risk.risk === 'dangerous'
+                ? 'rgba(225,29,72,0.24)'
+                : 'rgba(15,118,110,0.24)'}/>
+          <Circle cx={carrierPos.x} cy={carrierPos.y} r="8.5" fill={watchdogStatus === 'signal_lost'
+            ? '#F59E0B'
+            : risk.risk === 'dangerous'
+                ? '#E11D48'
+                : '#0F766E'} stroke="#FFFFFF" strokeWidth="2.5"/>
+          <SvgText x={carrierPos.x} y={carrierPos.y - 14} fontSize="10.5" fontWeight="700" fill="#0B2926" textAnchor="middle">
+            {carrierName} · {telemetry.heart_rate_bpm} lpm
+          </SvgText>
+        </Svg>
+      </View>
+
+      <View style={styles.zoneSelector} accessibilityLabel="Seleccionar geocerca">
+        {geofences.map((zone) => {
+            const selected = selectedZone?.zone_id === zone.zone_id;
+            const danger = zone.risk_level === 'dangerous';
+            return (
+              <Pressable
+                key={zone.zone_id}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => setSelectedZone(zone)}
+                style={[styles.zoneButton, selected && styles.zoneButtonSelected]}
+              >
+                <View style={[styles.zoneButtonDot, { backgroundColor: danger ? colors.warmAmber : colors.vitalEmerald }]} />
+                <Typography variant="micro" color={colors.nightSlate}>
+                  {zone.name}
+                </Typography>
+              </Pressable>
+            );
+        })}
+      </View>
+
+      <View style={styles.legendRow}>
+        <Pressable onPress={() => setSelectedZone(geofences[0] || null)} style={styles.legendChip}>
+          <ShieldCheck size={14} color={colors.vitalEmerald}/>
+          <Typography variant="caption" color={colors.nightSlate}>
+            {selectedZone
+            ? `${selectedZone.name} (${selectedZone.radius_meters}m)`
+            : telemetry.location_label}
+          </Typography>
+        </Pressable>
+
+        <View style={styles.legendDots}>
+          <View style={styles.dotItem}>
+            <View style={[styles.dot, { backgroundColor: colors.vitalEmerald }]}/>
+            <Typography variant="micro" color={colors.mutedText}>
+              Segura
+            </Typography>
+          </View>
+          <View style={styles.dotItem}>
+            <View style={[styles.dot, { backgroundColor: colors.warmAmber }]}/>
+            <Typography variant="micro" color={colors.mutedText}>
+              Precaución
+            </Typography>
+          </View>
+        </View>
+      </View>
+
+      {risk.risk === 'dangerous' ? (<View style={styles.warnRow}>
+          <AlertTriangle size={15} color="#B45309"/>
+          <Typography variant="caption" color="#B45309">
+            Sector de precaución detectado: monitoreo reforzado cada 15s.
+          </Typography>
+        </View>) : null}
+    </CardSurface>);
+};
+const styles = StyleSheet.create({
+    container: {
+        gap: spacing.sm,
+    },
+    headerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+        flexWrap: 'wrap',
+    },
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    svgBox: {
+        borderRadius: radii.card,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: '#CCFBF1',
+    },
+    zoneSelector: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.xs,
+    },
+    zoneButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xs,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.borderLight,
+        backgroundColor: colors.surface,
+    },
+    zoneButtonSelected: {
+        borderColor: colors.primaryTeal,
+        backgroundColor: colors.mintTint,
+    },
+    zoneButtonDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+    },
+    legendRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+        flexWrap: 'wrap',
+    },
+    legendChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    legendDots: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+    },
+    dotItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    dot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+    },
+    warnRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: colors.amberTint,
+        padding: spacing.sm,
+        borderRadius: radii.miniCard,
+    },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/components/organisms/BreathingGameCircle.jsx ====================
+
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
+import { Wind } from 'lucide-react-native';
+import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
+import { BadgePill } from '../atoms/BadgePill.jsx';
+import { Button } from '../atoms/Button.jsx';
+import { CardSurface } from '../atoms/CardSurface.jsx';
+import { Typography } from '../atoms/Typography.jsx';
+/**
+ * Guided breathing minigame: Inhala 4s · Exhala 6s.
+ * Grants +40 CalmPoints and unlocks "Maestro del Respiro".
+ */
+export const BreathingGameCircle = ({ onCompleteSession, }) => {
+    const [phase, setPhase] = useState('idle');
+    const [secondsLeft, setSecondsLeft] = useState(0);
+    const [cycle, setCycle] = useState(0);
+    const scaleAnim = useRef(new Animated.Value(0.75)).current;
+    useEffect(() => {
+        if (phase === 'idle' || phase === 'done')
+            return;
+        Animated.timing(scaleAnim, {
+            toValue: phase === 'inhale' ? 1.15 : 0.72,
+            duration: phase === 'inhale' ? 4000 : 6000,
+            useNativeDriver: true,
+        }).start();
+        const interval = setInterval(() => {
+            setSecondsLeft((prev) => {
+                if (prev > 1)
+                    return prev - 1;
+                if (phase === 'inhale') {
+                    setPhase('exhale');
+                    return 6;
+                }
+                // Completed one 4s+6s cycle (2 cycles for quick interactive demo)
+                if (cycle + 1 >= 2) {
+                    setPhase('done');
+                    onCompleteSession();
+                    return 0;
+                }
+                setCycle((c) => c + 1);
+                setPhase('inhale');
+                return 4;
+            });
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [phase, cycle, scaleAnim, onCompleteSession]);
+    const startSession = () => {
+        setCycle(0);
+        setPhase('inhale');
+        setSecondsLeft(4);
+    };
+    const phaseLabel = phase === 'idle'
+        ? 'Listo para respirar'
+        : phase === 'inhale'
+            ? `Inhala suave · ${secondsLeft}s`
+            : phase === 'exhale'
+                ? `Exhala lento · ${secondsLeft}s`
+                : '¡Sesión completada! +40 pts ✨';
+    return (<CardSurface tone="mint" radius="feature" padding={spacing.lg} style={styles.card}>
+      <View style={styles.header}>
+        <View style={styles.titleWrap}>
+          <Wind size={20} color={colors.primaryTeal}/>
+          <Typography variant="h2" color={colors.nightSlate}>
+            Respiración Guiada KAWSAY
+          </Typography>
+        </View>
+        <BadgePill label="+40 pts · 4s / 6s" tone="emerald"/>
+      </View>
+
+      <Typography variant="caption" color={colors.mutedText}>
+        Completa 2 ciclos (Inhala 4s · Exhala 6s) para ganar +40 Puntos de Calma e iluminar &quot;Maestro del Respiro&quot;.
+      </Typography>
+
+      <View style={styles.stage}>
+        <Animated.View style={[
+            styles.outerCircle,
+            {
+                transform: [{ scale: scaleAnim }],
+                backgroundColor: phase === 'exhale' ? '#A7F3D0' : '#99F6E4',
+            },
+        ]}>
+          <View style={styles.innerCircle}>
+            <Typography variant="h3" color={colors.white} align="center">
+              {phase === 'inhale'
+            ? 'Inhala\n4s'
+            : phase === 'exhale'
+                ? 'Exhala\n6s'
+                : phase === 'done'
+                    ? '✨\n+40 pts'
+                    : 'Calma'}
+            </Typography>
+          </View>
+        </Animated.View>
+      </View>
+
+      <Typography variant="bodyBold" color={colors.primaryTeal} align="center">
+        {phaseLabel}
+      </Typography>
+
+      <Button label={phase === 'inhale' || phase === 'exhale'
+            ? `Respirando (Ciclo ${cycle + 1}/2)...`
+            : phase === 'done'
+                ? 'Repetir sesión (+40 pts)'
+                : 'Iniciar respiración 4s · 6s'} variant={phase === 'done' ? 'emerald' : 'primary'} disabled={phase === 'inhale' || phase === 'exhale'} onPress={startSession}/>
+    </CardSurface>);
+};
+const styles = StyleSheet.create({
+    card: {
+        gap: spacing.md,
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+        flexWrap: 'wrap',
+    },
+    titleWrap: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    stage: {
+        height: 170,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    outerCircle: {
+        width: 124,
+        height: 124,
+        borderRadius: radii.pill,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    innerCircle: {
+        width: 84,
+        height: 84,
+        borderRadius: radii.pill,
+        backgroundColor: colors.primaryTeal,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/components/organisms/WeeklyRewardChest.jsx ====================
+
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Gift } from 'lucide-react-native';
+import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
+import { BadgePill } from '../atoms/BadgePill.jsx';
+import { Button } from '../atoms/Button.jsx';
+import { CardSurface } from '../atoms/CardSurface.jsx';
+import { IconWrapper } from '../atoms/IconWrapper.jsx';
+import { ProgressBar } from '../atoms/ProgressBar.jsx';
+import { Typography } from '../atoms/Typography.jsx';
+export const WeeklyRewardChest = ({ points, goal, unlocked, opened, onOpenChest, }) => {
+    const remaining = Math.max(0, goal - points);
+    return (<CardSurface tone={unlocked ? 'amber' : 'surface'} radius="feature" padding={spacing.lg} style={styles.card}>
+      <View style={styles.row}>
+        <IconWrapper bg={unlocked ? '#FDE68A' : '#F1F5F9'} size={48}>
+          <Gift size={24} color={unlocked ? '#B45309' : colors.mutedText}/>
+        </IconWrapper>
+        <View style={styles.info}>
+          <View style={styles.titleRow}>
+            <Typography variant="h2" color={colors.nightSlate}>
+              {opened ? '🎉 Cofre Semanal Abierto' : 'Cofre Semanal de Bienestar'}
+            </Typography>
+            <BadgePill label={`${points} / ${goal} pts`} tone={unlocked ? 'emerald' : 'amber'} mono/>
+          </View>
+          <Typography variant="caption" color={colors.mutedText}>
+            {opened
+            ? '¡Meta cumplida! Recompensa familiar activada sin penalizaciones.'
+            : unlocked
+                ? '¡Alcanzaste los 300 puntos! Toca para abrir tu cofre semanal.'
+                : `Te faltan ${remaining} pts. Haz un check-in (+20) o respira 4s/6s (+40).`}
+          </Typography>
+        </View>
+      </View>
+
+      <ProgressBar current={points} goal={goal} fillColor={unlocked ? colors.vitalEmerald : colors.warmAmber} height={12}/>
+
+      {unlocked && !opened ? (<Button label="🎉 Abrir Cofre Semanal" variant="amber" onPress={onOpenChest}/>) : null}
+    </CardSurface>);
+};
+const styles = StyleSheet.create({
+    card: {
+        gap: spacing.md,
+    },
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+    },
+    info: {
+        flex: 1,
+        gap: 4,
+    },
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+        flexWrap: 'wrap',
+    },
+});
+
+
+==================== FILE: apps/mobile-web/src/presentation/components/organisms/EventTimelineList.jsx ====================
+
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Clock } from 'lucide-react-native';
+import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
+import { BadgePill } from '../atoms/BadgePill.jsx';
+import { CardSurface } from '../atoms/CardSurface.jsx';
+import { StatusDot } from '../atoms/StatusDot.jsx';
+import { Typography } from '../atoms/Typography.jsx';
+export const EventTimelineList = ({ events }) => {
+    const toneForSeverity = (sev) => {
+        if (sev === 'critical')
+            return 'coral';
+        if (sev === 'warning')
+            return 'amber';
+        if (sev === 'positive')
+            return 'emerald';
+        return 'teal';
+    };
+    return (<CardSurface radius="card" padding={spacing.lg} style={styles.card}>
+      <View style={styles.header}>
+        <Clock size={18} color={colors.primaryTeal}/>
+        <Typography variant="h2" color={colors.nightSlate}>
+          Bitácora Cronológica
+        </Typography>
+      </View>
+
+      <View style={styles.list}>
+        {events.slice(0, 8).map((ev) => {
+            const tone = toneForSeverity(ev.severity);
+            return (<View key={ev.event_id} style={styles.item}>
+              <StatusDot tone={tone} size={8} pulsing={ev.severity === 'critical'}/>
+              <View style={styles.copy}>
+                <View style={styles.top}>
+                  <Typography variant="bodyBold" color={colors.nightSlate} style={{ flex: 1 }}>
+                    {ev.title}
+                  </Typography>
+                  <BadgePill label={ev.category} tone={tone}/>
+                </View>
+                <Typography variant="caption" color={colors.mutedText}>
+                  {ev.detail}
+                </Typography>
+              </View>
+            </View>);
+        })}
+      </View>
+    </CardSurface>);
+};
+const styles = StyleSheet.create({
+    card: {
+        gap: spacing.md,
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+    },
+    list: {
+        gap: spacing.md,
+    },
+    item: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: spacing.sm,
+    },
+    copy: {
+        flex: 1,
+        gap: 2,
+    },
+    top: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+    },
+});
+
+
+==================== FILE: backend-python/app/application/use_cases/gamification_use_cases.py ====================
+
+from __future__ import annotations
+
+import uuid
+
+from app.application.ports.realtime import RealtimePublisherPort
+from app.application.ports.repositories import (
+    CommunicationRepositoryPort,
+    GamificationRepositoryPort,
+    IdentityRepositoryPort,
+)
+from app.domain.communication.entities import TimelineEvent
+from app.domain.wellness.gamification.services import GamificationDomainService
+
+
+class GamificationUseCases:
+    def __init__(
+        self,
+        gamification_repo: GamificationRepositoryPort,
+        identity_repo: IdentityRepositoryPort,
+        comm_repo: CommunicationRepositoryPort,
+        realtime: RealtimePublisherPort,
+    ) -> None:
+        self.gamification_repo = gamification_repo
+        self.identity_repo = identity_repo
+        self.comm_repo = comm_repo
+        self.realtime = realtime
+
+    async def get_profile(self, carrier_id: str) -> dict:
+        profile = await self.gamification_repo.get_profile(carrier_id)
+        if not profile:
+            raise ValueError(f"Gamification profile for {carrier_id} not found.")
+        return self._serialize(profile)
+
+    async def complete_breathing_session(self, carrier_id: str) -> dict:
+        profile = await self.gamification_repo.get_profile(carrier_id)
+        if not profile:
+            raise ValueError(f"Gamification profile for {carrier_id} not found.")
+
+        profile, chest_just_unlocked = GamificationDomainService.award_points(
+            profile,
+            GamificationDomainService.BREATHING_REWARD_PTS,
+            unlock_badge_id="breath_master",
+            from_breathing=True,
+        )
+        await self.gamification_repo.save_profile(profile)
+
+        await self.comm_repo.save_timeline_event(
+            TimelineEvent(
+                event_id=f"EVT-{uuid.uuid4().hex[:8].upper()}",
+                carrier_id=carrier_id,
+                category="gamification",
+                title="Respiración guiada completada (+40 pts)",
+                detail="Insignia 'Maestro del Respiro' iluminada.",
+                severity="positive",
+            )
+        )
+
+        carrier = await self.identity_repo.get_carrier(carrier_id)
+        caregiver_id = carrier.paired_caregiver_id.value if carrier and carrier.paired_caregiver_id else None
+        payload = self._serialize(profile)
+        payload["points_awarded"] = GamificationDomainService.BREATHING_REWARD_PTS
+        payload["chest_just_unlocked"] = chest_just_unlocked
+
+        await self.realtime.broadcast_to_pair(
+            carrier_id=carrier_id,
+            caregiver_id=caregiver_id,
+            event_type="gamification_update",
+            payload=payload,
+        )
+        return payload
+
+    async def open_weekly_chest(self, carrier_id: str) -> dict:
+        profile = await self.gamification_repo.get_profile(carrier_id)
+        if not profile:
+            raise ValueError(f"Gamification profile for {carrier_id} not found.")
+        profile = GamificationDomainService.open_weekly_chest(profile)
+        await self.gamification_repo.save_profile(profile)
+        return self._serialize(profile)
+
+    @staticmethod
+    def _serialize(profile) -> dict:
+        return {
+            "carrier_id": profile.carrier_id,
+            "calm_points": profile.points.total,
+            "weekly_goal": profile.points.weekly_goal,
+            "streak_days": profile.streak_days,
+            "breathing_sessions_completed": profile.breathing_sessions_completed,
+            "chest": {
+                "goal_points": profile.chest.goal_points,
+                "unlocked": profile.chest.unlocked,
+                "opened": profile.chest.opened,
+                "reward_title": profile.chest.reward_title,
+                "reward_message": profile.chest.reward_message,
+            },
+            "badges": [
+                {
+                    "badge_id": b.badge_id,
+                    "title": b.title,
+                    "description": b.description,
+                    "emoji": b.emoji,
+                    "unlocked": b.unlocked,
+                }
+                for b in profile.badges
+            ],
+        }
+
+
+==================== FILE: backend-python/app/application/use_cases/wellness_use_cases.py ====================
+
+from __future__ import annotations
+
+import uuid
+
+from app.application.ports.realtime import RealtimePublisherPort
+from app.application.ports.repositories import (
+    CommunicationRepositoryPort,
+    GamificationRepositoryPort,
+    IdentityRepositoryPort,
+    WellnessRepositoryPort,
+)
+from app.domain.communication.entities import TimelineEvent
+from app.domain.wellness.gamification.services import GamificationDomainService
+from app.domain.wellness.entities import EmotionState, EmotionalCheckIn
+from app.domain.wellness.services import WellnessDomainService
+
+
+class WellnessUseCases:
+    def __init__(
+        self,
+        wellness_repo: WellnessRepositoryPort,
+        gamification_repo: GamificationRepositoryPort,
+        identity_repo: IdentityRepositoryPort,
+        comm_repo: CommunicationRepositoryPort,
+        realtime: RealtimePublisherPort,
+    ) -> None:
+        self.wellness_repo = wellness_repo
+        self.gamification_repo = gamification_repo
+        self.identity_repo = identity_repo
+        self.comm_repo = comm_repo
+        self.realtime = realtime
+
+    async def get_baseline_and_deviation(
+        self,
+        carrier_id: str,
+        *,
+        sleep_hours: float | None = None,
+        resting_hr_bpm: float | None = None,
+        mobility_score: float | None = None,
+    ) -> dict:
+        samples = await self.wellness_repo.get_baseline_samples(carrier_id)
+        baseline = WellnessDomainService.build_baseline(carrier_id, samples)
+        latest = samples[-1]
+        cur_sleep = sleep_hours if sleep_hours is not None else latest.sleep_hours
+        cur_hr = resting_hr_bpm if resting_hr_bpm is not None else latest.resting_hr_bpm
+        cur_mob = mobility_score if mobility_score is not None else latest.mobility_score
+
+        report = WellnessDomainService.evaluate_deviation(
+            baseline,
+            sleep_hours=cur_sleep,
+            resting_hr_bpm=cur_hr,
+            mobility_score=cur_mob,
+        )
+        latest_checkin = await self.wellness_repo.get_latest_checkin(carrier_id)
+
+        return {
+            "carrier_id": carrier_id,
+            "baseline": {
+                "sleep_mean_hours": round(baseline.sleep_mean, 1),
+                "hr_mean_bpm": round(baseline.hr_mean, 1),
+                "mobility_mean": round(baseline.mobility_mean, 1),
+                "samples_count": len(baseline.samples),
+            },
+            "deviation": {
+                "cosine_similarity": report.cosine_similarity,
+                "z_score_sleep": report.z_score_sleep,
+                "z_score_hr": report.z_score_hr,
+                "z_score_mobility": report.z_score_mobility,
+                "composite_deviation_score": report.composite_deviation_score,
+                "status": report.status,
+                "headline": report.headline,
+                "recommendation": report.recommendation,
+                "suggested_channel": report.suggested_channel.value,
+                "latest_sleep_hours": report.latest_sleep_hours,
+                "latest_resting_hr": report.latest_resting_hr,
+                "latest_mobility_score": report.latest_mobility_score,
+            },
+            "latest_emotion": latest_checkin.emotion.value if latest_checkin else EmotionState.CALM.value,
+        }
+
+    async def simulate_48h_deviation(self, carrier_id: str) -> dict:
+        """Simulates 48h insomnia + isolation anomaly via NumPy Z-score & cosine similarity."""
+        carrier = await self.identity_repo.get_carrier(carrier_id)
+        caregiver_id = carrier.paired_caregiver_id.value if carrier and carrier.paired_caregiver_id else None
+
+        result = await self.get_baseline_and_deviation(
+            carrier_id,
+            sleep_hours=3.8,
+            resting_hr_bpm=92.0,
+            mobility_score=22.0,
+        )
+        await self.comm_repo.save_timeline_event(
+            TimelineEvent(
+                event_id=f"EVT-{uuid.uuid4().hex[:8].upper()}",
+                carrier_id=carrier_id,
+                category="wellness",
+                title=result["deviation"]["headline"],
+                detail=result["deviation"]["recommendation"],
+                severity="warning",
+            )
+        )
+        await self.realtime.broadcast_to_pair(
+            carrier_id=carrier_id,
+            caregiver_id=caregiver_id,
+            event_type="kawsay_deviation_alert",
+            payload=result,
+        )
+        return result
+
+    async def record_emotional_checkin(
+        self, carrier_id: str, emotion: EmotionState, note: str = ""
+    ) -> dict:
+        carrier = await self.identity_repo.get_carrier(carrier_id)
+        caregiver_id = carrier.paired_caregiver_id.value if carrier and carrier.paired_caregiver_id else None
+
+        checkin = EmotionalCheckIn(
+            checkin_id=f"CHK-{uuid.uuid4().hex[:8].upper()}",
+            carrier_id=carrier_id,
+            emotion=emotion,
+            points_awarded=GamificationDomainService.CHECKIN_REWARD_PTS,
+            note=note,
+        )
+        await self.wellness_repo.save_checkin(checkin)
+
+        profile = await self.gamification_repo.get_profile(carrier_id)
+        chest_just_unlocked = False
+        total_points = 0
+        if profile:
+            profile, chest_just_unlocked = GamificationDomainService.award_points(
+                profile, GamificationDomainService.CHECKIN_REWARD_PTS
+            )
+            await self.gamification_repo.save_profile(profile)
+            total_points = profile.points.total
+
+        await self.comm_repo.save_timeline_event(
+            TimelineEvent(
+                event_id=f"EVT-{uuid.uuid4().hex[:8].upper()}",
+                carrier_id=carrier_id,
+                category="wellness",
+                title=f"Check-in emocional: {emotion.value}",
+                detail=f"{carrier.full_name if carrier else carrier_id} compartió su estado (+20 pts).",
+                severity="warning" if emotion == EmotionState.NEED_TO_TALK else "positive",
+            )
+        )
+
+        payload = {
+            "checkin_id": checkin.checkin_id,
+            "carrier_id": carrier_id,
+            "emotion": emotion.value,
+            "points_awarded": checkin.points_awarded,
+            "total_points": total_points,
+            "chest_just_unlocked": chest_just_unlocked,
+            "created_at": checkin.created_at.isoformat(),
+        }
+
+        await self.realtime.broadcast_to_pair(
+            carrier_id=carrier_id,
+            caregiver_id=caregiver_id,
+            event_type="emotion_checkin",
+            payload=payload,
+        )
+        return payload
+

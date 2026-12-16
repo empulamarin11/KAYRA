@@ -465,7 +465,7 @@ export const useKayraStore = create((set, get) => ({
             snapshot: nextSnap,
             banner: null,
         });
-        });
+
         await offlineStorage.saveSnapshotCache(carrierId, nextSnap);
         try {
             const saved = await kayraApi.sendCareRequest(

@@ -1,0 +1,684 @@
+﻿
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(auth)\login.jsx ====================
+
+import React from 'react';
+import { LoginScreen } from '../../src/presentation/screens/auth/LoginScreen.jsx';
+export default function LoginRoute() {
+    return <LoginScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(auth)\register.jsx ====================
+
+import React from 'react';
+import { RegisterFlowScreen } from '../../src/presentation/screens/auth/RegisterFlowScreen.jsx';
+export default function RegisterRoute() {
+    return <RegisterFlowScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(caregiver)\assistant.jsx ====================
+
+import React from 'react';
+import { AsistenteOkeyKayraScreen } from '../../src/presentation/screens/shared/AsistenteOkeyKayraScreen.jsx';
+
+/**
+ * Ruta Expo Router para los marcos Cuidadora B1 (Inicio y Guía).
+ * Pasa el rol Cuidadora a la pantalla; las interacciones y resultados llegan desde sus casos de uso.
+ */
+export default function CaregiverAssistantRoute() {
+  return <AsistenteOkeyKayraScreen role="Cuidadora" />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(caregiver)\index.jsx ====================
+
+import React from 'react';
+import { CaregiverLiveScreen } from '../../src/presentation/screens/caregiver/CaregiverLiveScreen.jsx';
+export default function CaregiverLiveRoute() {
+    return <CaregiverLiveScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(caregiver)\link.jsx ====================
+
+import React from 'react';
+import { CaregiverLinkScreen } from '../../src/presentation/screens/caregiver/CaregiverLinkScreen.jsx';
+
+/**
+ * Ruta Expo Router de B3 Gestión de IDs y apoyo y del estado B3-B sincronizado.
+ * La pantalla obtiene datos/tema mediante assistantComposition y conserva esta pestaña
+ * activa al confirmar un RKY o volver al formulario B3.
+ */
+export default function CaregiverLinkRoute() {
+    return <CaregiverLinkScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(caregiver)\requests.jsx ====================
+
+import React from 'react';
+import { CaregiverRequestsScreen } from '../../src/presentation/screens/caregiver/CaregiverRequestsScreen.jsx';
+export default function CaregiverRequestsRoute() {
+    return <CaregiverRequestsScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(caregiver)\_layout.jsx ====================
+
+import React from 'react';
+import { Slot, usePathname, useRouter } from 'expo-router';
+import { Activity, Bell, Link2 } from 'lucide-react-native';
+import { useKayraStore } from '../../src/infrastructure/storage/useKayraStore.js';
+import { CaregiverMonitorTemplate } from '../../src/presentation/components/templates/CaregiverMonitorTemplate.jsx';
+export default function CaregiverLayout() {
+    const pathname = usePathname();
+    const isAssistant = pathname.includes('/assistant');
+    const router = useRouter();
+    const switchRoleView = useKayraStore((s) => s.switchRoleView);
+    const pendingCount = useKayraStore((s) => s.snapshot.care_requests.filter((r) => r.status === 'pending').length);
+    const activeTab = pathname.includes('/requests')
+        ? 'requests'
+        : pathname.includes('/link')
+            ? 'link'
+            : 'live';
+    const tabs = [
+        {
+            key: 'live',
+            label: 'En Vivo',
+            icon: (color) => <Activity size={20} color={color}/>,
+        },
+        {
+            key: 'requests',
+            label: 'Solicitudes',
+            icon: (color) => <Bell size={20} color={color}/>,
+            badgeCount: pendingCount,
+        },
+        {
+            key: 'link',
+            label: 'Vincular ID',
+            icon: (color) => <Link2 size={20} color={color}/>,
+        },
+    ];
+    const handleSelectTab = (key) => {
+        if (key === 'live')
+            router.replace('/(caregiver)');
+        if (key === 'requests')
+            router.replace('/(caregiver)/requests');
+        if (key === 'link')
+            router.replace('/(caregiver)/link');
+    };
+    const handleSwitchRole = async () => {
+        await switchRoleView('carrier');
+        router.replace('/(carrier)');
+    };
+    return (<CaregiverMonitorTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant} showAssistantLauncher={!isAssistant}>
+      <Slot />
+    </CaregiverMonitorTemplate>);
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(carrier)\assistant.jsx ====================
+
+import React from 'react';
+import { AsistenteOkeyKayraScreen } from '../../src/presentation/screens/shared/AsistenteOkeyKayraScreen.jsx';
+
+/**
+ * Ruta Expo Router para el marco Portadora A1 (Inicio, Guía y Aviso enviado).
+ * Entrega el rol a la pantalla y monta su ciclo de eventos mediante el hook de presentación.
+ */
+export default function CarrierAssistantRoute() {
+  return <AsistenteOkeyKayraScreen role="Portadora" />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(carrier)\identity.jsx ====================
+
+import React from 'react';
+import { CarrierIdentityScreen } from '../../src/presentation/screens/carrier/CarrierIdentityScreen.jsx';
+export default function CarrierIdentityRoute() {
+    return <CarrierIdentityScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(carrier)\index.jsx ====================
+
+import React from 'react';
+import { CarrierTodayScreen } from '../../src/presentation/screens/carrier/CarrierTodayScreen.jsx';
+export default function CarrierTodayRoute() {
+    return <CarrierTodayScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(carrier)\kawsay.jsx ====================
+
+import React from 'react';
+import { CarrierKawsayScreen } from '../../src/presentation/screens/carrier/CarrierKawsayScreen.jsx';
+export default function CarrierKawsayRoute() {
+    return <CarrierKawsayScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(carrier)\route.jsx ====================
+
+import React from 'react';
+import { CarrierRouteScreen } from '../../src/presentation/screens/carrier/CarrierRouteScreen.jsx';
+export default function CarrierRoutePage() {
+    return <CarrierRouteScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\(carrier)\_layout.jsx ====================
+
+import React from 'react';
+import { Slot, usePathname, useRouter } from 'expo-router';
+import { Heart, Home, Map, Shield } from 'lucide-react-native';
+import { useKayraStore } from '../../src/infrastructure/storage/useKayraStore.js';
+import { CarrierMobileTemplate } from '../../src/presentation/components/templates/CarrierMobileTemplate.jsx';
+export default function CarrierLayout() {
+    const pathname = usePathname();
+    const isAssistant = pathname.includes('/assistant');
+    const router = useRouter();
+    const switchRoleView = useKayraStore((s) => s.switchRoleView);
+    const activeTab = pathname.includes('/route')
+        ? 'route'
+        : pathname.includes('/kawsay')
+            ? 'kawsay'
+            : pathname.includes('/identity')
+                ? 'identity'
+                : 'today';
+    const tabs = [
+        {
+            key: 'today',
+            label: 'Hoy',
+            icon: (color) => <Home size={20} color={color}/>,
+        },
+        {
+            key: 'route',
+            label: 'Ruta',
+            icon: (color) => <Map size={20} color={color}/>,
+        },
+        {
+            key: 'kawsay',
+            label: 'Kawsay',
+            icon: (color) => <Heart size={20} color={color}/>,
+        },
+        {
+            key: 'identity',
+            label: 'Mi ID',
+            icon: (color) => <Shield size={20} color={color}/>,
+        },
+    ];
+    const handleSelectTab = (key) => {
+        if (key === 'today')
+            router.replace('/(carrier)');
+        if (key === 'route')
+            router.replace('/(carrier)/route');
+        if (key === 'kawsay')
+            router.replace('/(carrier)/kawsay');
+        if (key === 'identity')
+            router.replace('/(carrier)/identity');
+    };
+    const handleSwitchRole = async () => {
+        await switchRoleView('caregiver');
+        router.replace('/(caregiver)');
+    };
+    return (<CarrierMobileTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant} showAssistantLauncher={!isAssistant}>
+      <Slot />
+    </CarrierMobileTemplate>);
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\index.jsx ====================
+
+import React from 'react';
+import { WelcomeScreen } from '../src/presentation/screens/auth/WelcomeScreen.jsx';
+export default function WelcomeRoute() {
+    return <WelcomeScreen />;
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\apps\mobile-web\app\_layout.jsx ====================
+
+import React, { useEffect } from 'react';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFonts } from 'expo-font';
+import { PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold, } from '@expo-google-fonts/plus-jakarta-sans';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, } from '@expo-google-fonts/inter';
+import { JetBrainsMono_600SemiBold } from '@expo-google-fonts/jetbrains-mono';
+import { offlineStorage } from '../src/infrastructure/storage/offlineQueue';
+import { EmergencyOverlayTemplate } from '../src/presentation/components/templates/EmergencyOverlayTemplate.jsx';
+import { StealthModeTemplate } from '../src/presentation/components/templates/StealthModeTemplate.jsx';
+export default function RootLayout() {
+    useFonts({
+        PlusJakartaSans_700Bold,
+        PlusJakartaSans_800ExtraBold,
+        Inter_400Regular,
+        Inter_500Medium,
+        Inter_600SemiBold,
+        JetBrainsMono_600SemiBold,
+    });
+    useEffect(() => {
+        // Storage is best-effort: never gate the initial route on SQLite readiness.
+        void offlineStorage.init().catch(() => undefined);
+    }, []);
+    return (<SafeAreaProvider>
+      <StatusBar style="dark"/>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index"/>
+        <Stack.Screen name="(auth)/login"/>
+        <Stack.Screen name="(auth)/register"/>
+        <Stack.Screen name="(carrier)"/>
+        <Stack.Screen name="(caregiver)"/>
+      </Stack>
+      <EmergencyOverlayTemplate />
+      <StealthModeTemplate />
+    </SafeAreaProvider>);
+}
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\backend-python\app\domain\assistant\lenguaje.py ====================
+
+"""Lenguaje ubicuo puro del contexto de accesibilidad del Asistente Okey Kayra.
+
+Este módulo representa la capa de dominio: expresa reglas y conceptos españoles,
+usa únicamente la biblioteca estándar y no depende de HTTP, persistencia ni UI.
+"""
+
+# Esta capa de dominio protege invariantes del asistente y no importa adaptadores externos.
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Mapping
+
+
+class RolAsistente(str, Enum):
+    """Roles del lenguaje de dominio, distintos de los valores ingleses de transporte."""
+
+    PORTADORA = "Portadora"
+    CUIDADORA = "Cuidadora"
+
+
+def _inmutabilizar(valor: Any) -> Any:
+    """Copia estructuras de parámetros a tuplas para impedir mutaciones indirectas."""
+    # La ACL entrega parámetros externos aquí; se copian para que no muten el dominio después.
+    if isinstance(valor, Mapping):
+        return tuple(sorted((str(clave), _inmutabilizar(elemento)) for clave, elemento in valor.items()))
+    if isinstance(valor, (list, tuple)):
+        return tuple(_inmutabilizar(elemento) for elemento in valor)
+    if isinstance(valor, (str, int, float, bool, type(None))):
+        return valor
+    raise ValueError("Los parámetros del comando deben contener datos simples.")
+
+
+@dataclass(frozen=True)
+class ParametroComando:
+    """Value Object inmutable que representa un parámetro sin acoplarse al JSON."""
+
+    nombre: str
+    valor: Any
+
+    def __post_init__(self) -> None:
+        """Protege el invariante de que el nombre exista y el valor sea inmutable."""
+        nombre_normalizado = self.nombre.strip()
+        # Invariante: cada parámetro tiene una clave útil para evitar datos anónimos.
+        if not nombre_normalizado:
+            raise ValueError("ParametroComando requiere un nombre no vacío.")
+        object.__setattr__(self, "nombre", nombre_normalizado)
+        object.__setattr__(self, "valor", _inmutabilizar(self.valor))
+
+
+@dataclass(frozen=True)
+class IntencionAsistente:
+    """Value Object de una intención reconocible y sus parámetros ya aislados."""
+
+    nombre: str
+    parametros: tuple[ParametroComando, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Normaliza el nombre, sin validar permisos que pertenecen al agregado."""
+        nombre_normalizado = self.nombre.strip().upper()
+        # Invariante: una intención siempre tiene nombre; su permiso lo decide el agregado.
+        if not nombre_normalizado:
+            raise ValueError("IntencionAsistente requiere un nombre no vacío.")
+        object.__setattr__(self, "nombre", nombre_normalizado)
+        if isinstance(self.parametros, Mapping):
+            parametros = tuple(
+                ParametroComando(str(nombre), valor)
+                for nombre, valor in sorted(self.parametros.items())
+            )
+        else:
+            parametros = tuple(self.parametros)
+        # Invariante: la intención contiene exclusivamente Value Objects del mismo lenguaje.
+        if not all(isinstance(parametro, ParametroComando) for parametro in parametros):
+            raise ValueError("IntencionAsistente solo acepta ParametroComando.")
+        object.__setattr__(self, "parametros", parametros)
+
+
+@dataclass(frozen=True)
+class RespuestaAccesible:
+    """Value Object de salida accesible, independiente de cualquier formato HTTP."""
+
+    mensaje: str
+    reconocida: bool
+    accion: str | None = None
+
+    def __post_init__(self) -> None:
+        """Evita respuestas vacías y acciones vacías que una UI no podría presentar."""
+        # Invariante: nunca se devuelve una respuesta inaccesible por falta de texto.
+        if not self.mensaje.strip():
+            raise ValueError("RespuestaAccesible requiere un mensaje comprensible.")
+        # Una acción opcional presente debe poder ser identificada por la aplicación cliente.
+        if self.accion is not None and not self.accion.strip():
+            raise ValueError("La acción accesible, si existe, no puede estar vacía.")
+
+
+@dataclass(frozen=True)
+class PasoGuiaAccesible:
+    """Value Object de un paso secuencial, breve y presentable con tecnologías de apoyo."""
+
+    numero: int
+    titulo: str
+    instruccion: str
+
+    def __post_init__(self) -> None:
+        """Protege el orden positivo y el contenido útil de cada instrucción."""
+        # Invariante: los pasos comienzan en uno para que una guía sea secuencial.
+        if self.numero < 1:
+            raise ValueError("El número del paso debe ser positivo.")
+        # Invariante: tecnologías de apoyo necesitan tanto un título como una instrucción.
+        if not self.titulo.strip() or not self.instruccion.strip():
+            raise ValueError("Cada paso requiere título e instrucción.")
+
+
+@dataclass(frozen=True)
+class ComandoAccesibleInterpretado:
+    """Evento de dominio que registra una interpretación sin identidad ni parámetros."""
+
+    rol: RolAsistente
+    intencion: str
+    tipo: str = "ComandoAccesibleInterpretado"
+
+
+@dataclass(frozen=True)
+class ComandoRechazado:
+    """Evento de dominio de rechazo que omite IDs y valores potencialmente sensibles."""
+
+    rol: RolAsistente
+    intencion: str
+    motivo: str
+    tipo: str = "ComandoRechazado"
+
+
+class AsistenteOkeyKayra:
+    """Agregado raíz que autoriza solo el catálogo cerrado de cada rol."""
+
+    _comandos_por_rol = {
+        RolAsistente.PORTADORA: frozenset(
+            {"VOLVER_A_CASA", "NECESITO_CALMA", "AVISAR_CIRCULO", "MODO_SILENCIOSO", "ENVIAR_ABRAZO"}
+        ),
+        RolAsistente.CUIDADORA: frozenset(
+            {"VER_UBICACION", "ENVIAR_ABRAZO", "REVISAR_SOLICITUDES", "SOLICITAR_LLAMADA"}
+        ),
+    }
+
+    def __init__(self, rol: RolAsistente | str) -> None:
+        """Crea la raíz del agregado con un rol del vocabulario español permitido."""
+        # Solo el vocabulario de dominio español llega al agregado; carrier/caregiver se traducen antes.
+        try:
+            self.rol = rol if isinstance(rol, RolAsistente) else RolAsistente(rol)
+        except ValueError as exc:
+            raise ValueError("El rol del asistente no es válido.") from exc
+
+    def interpretar(
+        self, intencion: IntencionAsistente
+    ) -> tuple[ComandoAccesibleInterpretado | ComandoRechazado, RespuestaAccesible]:
+        """Aplica el catálogo cerrado y devuelve evento y respuesta sin datos personales."""
+        if not isinstance(intencion, IntencionAsistente):
+            raise TypeError("El agregado requiere una IntencionAsistente.")
+        comando = intencion.nombre
+        permitidos = self._comandos_por_rol[self.rol]
+        # El catálogo global separa una intención desconocida de otra asignada al rol contrario.
+        if comando not in self._comandos_por_rol[RolAsistente.PORTADORA] | self._comandos_por_rol[RolAsistente.CUIDADORA]:
+            evento = ComandoRechazado(self.rol, comando, "comando_desconocido")
+            return evento, RespuestaAccesible("El comando no está disponible.", False)
+        if comando not in permitidos:
+            evento = ComandoRechazado(self.rol, comando, "rol_sin_permiso")
+            return evento, RespuestaAccesible("Tu rol no tiene permiso para este comando.", False)
+        evento = ComandoAccesibleInterpretado(self.rol, comando)
+        return evento, RespuestaAccesible("Comando accesible reconocido.", True, comando)
+
+    @classmethod
+    def obtener_guia(cls, rol: RolAsistente | str) -> tuple[PasoGuiaAccesible, ...]:
+        """Entrega una guía local de uso, con pasos breves y distintos para cada rol."""
+        agregado = cls(rol)
+        if agregado.rol is RolAsistente.PORTADORA:
+            pasos = (
+                PasoGuiaAccesible(1, "Di lo que necesitas", "Usa uno de los comandos accesibles disponibles."),
+                PasoGuiaAccesible(2, "Confirma la acción", "Escucha o lee la respuesta antes de continuar."),
+                PasoGuiaAccesible(3, "Pide apoyo", "Elige Avisar círculo si necesitas contactar tu red de apoyo."),
+            )
+        else:
+            pasos = (
+                PasoGuiaAccesible(1, "Revisa las solicitudes", "Consulta los avisos pendientes de la Portadora."),
+                PasoGuiaAccesible(2, "Elige una acción permitida", "Puedes revisar ubicación o enviar un abrazo."),
+                PasoGuiaAccesible(3, "Confirma el contacto", "Solicita una llamada cuando haga falta conversar."),
+            )
+        return pasos
+
+
+__all__ = [
+    "AsistenteOkeyKayra",
+    "ComandoAccesibleInterpretado",
+    "ComandoRechazado",
+    "IntencionAsistente",
+    "ParametroComando",
+    "PasoGuiaAccesible",
+    "RespuestaAccesible",
+    "RolAsistente",
+]
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\backend-python\app\domain\assistant\repositories.py ====================
+
+"""Contrato de preferencias de accesibilidad del contexto assistant."""
+from typing import Protocol
+
+
+class RepositorioPreferenciasAccesibilidad(Protocol):
+    async def obtener(self, identificador: str) -> dict | None: ...
+    async def guardar(self, identificador: str, preferencias: dict) -> None: ...
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\backend-python\app\domain\assistant\services.py ====================
+
+"""Fachada de compatibilidad que publica el agregado del dominio assistant."""
+
+# Punto de importación de dominio sin lógica de aplicación ni dependencias externas.
+from app.domain.assistant.lenguaje import AsistenteOkeyKayra
+
+__all__ = ["AsistenteOkeyKayra"]
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\backend-python\app\domain\assistant\__init__.py ====================
+
+"""Contexto assistant: lenguaje, invariantes y eventos puros del asistente accesible."""
+
+# Este paquete publica únicamente conceptos de dominio, nunca contratos de infraestructura.
+from app.domain.assistant.lenguaje import (
+    AsistenteOkeyKayra,
+    ComandoAccesibleInterpretado,
+    ComandoRechazado,
+    IntencionAsistente,
+    ParametroComando,
+    PasoGuiaAccesible,
+    RespuestaAccesible,
+    RolAsistente,
+)
+
+__all__ = [
+    "AsistenteOkeyKayra",
+    "ComandoAccesibleInterpretado",
+    "ComandoRechazado",
+    "IntencionAsistente",
+    "ParametroComando",
+    "PasoGuiaAccesible",
+    "RespuestaAccesible",
+    "RolAsistente",
+]
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\backend-python\app\interfaces\api\assistant_router.py ====================
+
+"""Adaptador primario HTTP del asistente, aislado de la composición de app.main."""
+
+# El router recibe contratos externos, delega traducción a la ACL y no modifica main.py.
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.application.ports.assistant_ports import AssistantAuditPort, CircleSupportNotifierPort
+from app.application.use_cases.assistant_use_cases import (
+    InterpretarComandoAsistenteUseCase,
+    ObtenerGuiaAsistenteUseCase,
+    RegistrarAvisoRapidoCirculoUseCase,
+)
+from app.domain.assistant.lenguaje import ComandoAccesibleInterpretado, ComandoRechazado
+from app.infrastructure.acl.assistant_acl import (
+    traducir_aviso_entrada,
+    traducir_aviso_salida,
+    traducir_comando_entrada,
+    traducir_guia_salida,
+    traducir_resultado_comando,
+    traducir_rol_guia,
+)
+from app.interfaces.api.assistant_schemas import AssistantCommandRequest, AssistantQuickAlertRequest
+
+
+router = APIRouter(prefix="/assistant", tags=["Asistente Okey Kayra"])
+
+
+class _AuditoriaEnMemoria(AssistantAuditPort):
+    """Adaptador local para pruebas y arranque aislado; guarda solo eventos sanitizados."""
+
+    def __init__(self) -> None:
+        """Inicializa una colección de eventos que no depende de la base de datos."""
+        self.eventos: list[ComandoAccesibleInterpretado | ComandoRechazado] = []
+
+    def registrar(self, evento: ComandoAccesibleInterpretado | ComandoRechazado) -> None:
+        """Conserva el evento de dominio sin IDs ni valores de parámetros."""
+        self.eventos.append(evento)
+
+
+class _RegistroCirculoEnMemoria(CircleSupportNotifierPort):
+    """Adaptador local que registra solicitudes sin enviar SMS ni contactar operadoras."""
+
+    def __init__(self) -> None:
+        """Prepara una lista local para demostrar el punto de extensión del puerto."""
+        self.avisos: list[tuple[str, str | None, str]] = []
+
+    def registrar_aviso(
+        self,
+        id_portadora: str,
+        id_cuidadora: str | None,
+        mensaje: str,
+    ) -> None:
+        """Registra el aviso únicamente en memoria y no simula entrega externa."""
+        self.avisos.append((id_portadora, id_cuidadora, mensaje))
+
+
+_auditoria_local = _AuditoriaEnMemoria()
+_registro_circulo_local = _RegistroCirculoEnMemoria()
+
+
+def obtener_caso_interpretar() -> InterpretarComandoAsistenteUseCase:
+    """Construye el caso de uso con el puerto de auditoría local intercambiable."""
+    return InterpretarComandoAsistenteUseCase(_auditoria_local)
+
+
+def obtener_caso_guia() -> ObtenerGuiaAsistenteUseCase:
+    """Construye la consulta de guía, que solo usa reglas puras del dominio."""
+    return ObtenerGuiaAsistenteUseCase()
+
+
+def obtener_caso_aviso() -> RegistrarAvisoRapidoCirculoUseCase:
+    """Construye el caso de aviso con el puerto de registro local intercambiable."""
+    return RegistrarAvisoRapidoCirculoUseCase(_registro_circulo_local)
+
+
+@router.post("/commands")
+async def interpretar_comando(
+    body: AssistantCommandRequest,
+    caso: InterpretarComandoAsistenteUseCase = Depends(obtener_caso_interpretar),
+) -> dict:
+    """Traduce el DTO entrante, ejecuta reglas y retorna un DTO compatible."""
+    try:
+        rol, identificador, intencion = traducir_comando_entrada(body.model_dump())
+        resultado = caso.ejecutar(rol, intencion)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    respuesta = traducir_resultado_comando(
+        rol, identificador, intencion, resultado.respuesta, resultado.evento
+    )
+    if isinstance(resultado.evento, ComandoRechazado):
+        estado_http = 403 if resultado.evento.motivo == "rol_sin_permiso" else 422
+        raise HTTPException(status_code=estado_http, detail=respuesta)
+    return respuesta
+
+
+@router.get("/guides/{rol}")
+async def obtener_guia(
+    rol: str,
+    caso: ObtenerGuiaAsistenteUseCase = Depends(obtener_caso_guia),
+) -> dict:
+    """Entrega una guía accesible por rol y mantiene role en la respuesta HTTP."""
+    try:
+        rol_dominio = traducir_rol_guia(rol)
+        pasos = caso.ejecutar(rol_dominio)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return traducir_guia_salida(rol_dominio, pasos)
+
+
+@router.post("/quick-alert")
+async def registrar_aviso_rapido(
+    body: AssistantQuickAlertRequest,
+    caso: RegistrarAvisoRapidoCirculoUseCase = Depends(obtener_caso_aviso),
+) -> dict:
+    """Registra el aviso para el círculo, sin simular un envío real de SMS."""
+    try:
+        id_portadora, id_cuidadora, mensaje = traducir_aviso_entrada(body.model_dump())
+        resultado = caso.ejecutar(id_portadora, id_cuidadora, mensaje)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return traducir_aviso_salida(
+        id_portadora, id_cuidadora, resultado.registrado, resultado.mensaje
+    )
+
+
+==================== FILE: C:\Users\Alexa\IdeaProjects\KAYRA\backend-python\app\interfaces\api\assistant_schemas.py ====================
+
+"""Esquemas Pydantic del adaptador HTTP; los nombres ingleses conservan compatibilidad."""
+
+# Esta capa valida la forma del JSON; la ACL, no Pydantic, aplica traducción semántica al dominio.
+from pydantic import BaseModel, Field
+
+
+class AssistantCommandRequest(BaseModel):
+    """Entrada HTTP que conserva role/unique_id y los IDs de los contratos actuales."""
+
+    role: str | None = None
+    rol: str | None = None
+    unique_id: str | None = None
+    carrier_id: str | None = None
+    caregiver_id: str | None = None
+    intencion: str
+    parametros: dict[str, object] = Field(default_factory=dict)
+
+
+class AssistantQuickAlertRequest(BaseModel):
+    """Entrada HTTP de aviso que reutiliza carrier_id/caregiver_id/message."""
+
+    carrier_id: str
+    caregiver_id: str | None = None
+    message: str = Field(min_length=1, max_length=500)
+
