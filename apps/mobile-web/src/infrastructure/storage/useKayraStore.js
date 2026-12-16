@@ -463,14 +463,8 @@ export const useKayraStore = create((set, get) => ({
         };
         set({
             snapshot: nextSnap,
-            banner: {
-                id: `b-${Date.now()}`,
-                tone: isTalk ? 'coral' : 'teal',
-                title: isTalk ? `💬 Aviso enviado a ${caregiverLabel}` : `📍 Recorrido compartido con ${caregiverLabel}`,
-                message: isTalk
-                    ? `${caregiverLabel} ya puede ver que quieres hablar y tu ubicación actual.`
-                    : `Compartiendo tu ruta en ${snapshot.telemetry.location_label}.`,
-            },
+            banner: null,
+        });
         });
         await offlineStorage.saveSnapshotCache(carrierId, nextSnap);
         try {
