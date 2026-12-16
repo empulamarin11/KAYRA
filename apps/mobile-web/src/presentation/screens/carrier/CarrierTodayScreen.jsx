@@ -16,11 +16,17 @@ export const CarrierTodayScreen = () => {
     const submitEmotionCheckIn = useKayraStore((s) => s.submitEmotionCheckIn);
     const sendCareRequest = useKayraStore((s) => s.sendCareRequest);
     return (<View style={styles.root}>
-      {/* 1. Saludo + ID sincronizado + Puntos */}
-      <CardSurface tone="surface" radius="feature" padding={spacing.lg} style={styles.heroCard}>
-        <HeaderGreeting name={snapshot.carrier.full_name} subtitle={`Cuidada y conectada con ${snapshot.caregiver.full_name}`} initials={snapshot.carrier.full_name.slice(0, 1).toUpperCase()} rightSlot={<BadgePill label={`✨ ${snapshot.gamification.calm_points} pts`} tone="amber"/>}/>
-
-      </CardSurface>
+        {/* 1. Saludo + ID sincronizado + Puntos */}
+        <CardSurface tone="surface" radius="feature" padding={spacing.lg} style={styles.heroCard}>
+            <HeaderGreeting
+                name={snapshot.carrier.full_name}
+                subtitle={`Cuidada y conectada con ${snapshot.caregiver.full_name}`}
+                initials={snapshot.carrier.full_name.slice(0, 1).toUpperCase()}
+            />
+            <View style={{ alignSelf: 'flex-start' }}>
+                <BadgePill label={`✨ ${snapshot.gamification.calm_points} pts`} tone="amber" />
+            </View>
+        </CardSurface>
 
       {/* Grid adaptativo 1 col (9:16) o 2 cols (1:1 y 16:9) */}
       <View style={[styles.columns, isWide && styles.columnsWide]}>
@@ -31,9 +37,12 @@ export const CarrierTodayScreen = () => {
         </View>
 
         <View style={[styles.col, isWide && { flex: 0.9 }]}>
-          {/* 4. Botones táctiles de cuidado directo */}
-          <DirectCareActionsPanel onNeedToTalk={() => sendCareRequest('need_to_talk')} onAccompanyRoute={() => sendCareRequest('accompany_route')}/>
-
+            {/* 4. Botones táctiles de cuidado directo */}
+            <DirectCareActionsPanel
+                caregiverName={snapshot.caregiver.full_name}
+                onNeedToTalk={() => sendCareRequest('need_to_talk')}
+                onAccompanyRoute={() => sendCareRequest('accompany_route')}
+            />
           <CardSurface tone="mint" radius="card" padding={spacing.md}>
             <Typography variant="caption" color={colors.primaryTeal}>
               💚 Tu aviso llega al instante a {snapshot.caregiver.full_name}.
