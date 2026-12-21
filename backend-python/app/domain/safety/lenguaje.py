@@ -1,40 +1,44 @@
-"""Modelo táctico en Lenguaje Ubicuo del contexto safety / Rikuy."""
+"""Lenguaje Ubicuo del contexto safety / Rikuy (modelo canónico en español).
+
+Este módulo reúne los términos públicos del contexto. Los modelos en inglés de
+``entities.py`` y ``services.py`` son legado: sólo los usan los adaptadores
+actuales y se retiran cuando los casos de uso migren a este modelo.
+"""
+from __future__ import annotations
+
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 
-
-@dataclass(frozen=True)
-class CoordenadaGPS:
-    latitud: float
-    longitud: float
-    etiqueta: str = ""
-
-    def __post_init__(self) -> None:
-        if not -90 <= self.latitud <= 90 or not -180 <= self.longitud <= 180:
-            raise ValueError("CoordenadaGPS fuera de rango.")
-
-
-@dataclass(frozen=True)
-class TelemetriaBiometrica:
-    frecuencia_cardiaca: int
-    spo2: float
-    bateria: float
-    coordenada: CoordenadaGPS
-    registrada_en: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-
-    def __post_init__(self) -> None:
-        if self.frecuencia_cardiaca <= 0 or not 0 <= self.spo2 <= 100 or not 0 <= self.bateria <= 100:
-            raise ValueError("TelemetriaBiometrica contiene valores inválidos.")
+from .alertas import AlertaSeguridad, EstadoAlerta, PoliticaDeduplicacion, Severidad, TipoAlerta
+from .capsula import CapsulaIoT
+from .deteccion_caida import DecisionCaida, DetectorCaida, EstadoCaida, PoliticaDeteccionCaida
+from .geocercas import EvaluadorGeocercas, Geocerca, NivelRiesgo, ResultadoGeocerca, distancia_haversine_metros
+from .valores import (
+    CoordenadaGPS,
+    EstadoLectura,
+    LecturaSensor,
+    MuestraAceleracion,
+    OrigenUbicacion,
+    PatronHaptico,
+    TelemetriaBiometrica,
+)
+from .watchdog import UMBRAL_WATCHDOG_SEGUNDOS, EstadoContinuidad, WatchdogContinuidad
 
 
 @dataclass
 class ModoSilencioso:
+    """Modo discreto de presentación. No desactiva la continuidad ni las alertas."""
+
     activo: bool = True
     nombre: str = "Modo Silencioso"
 
 
 @dataclass
 class CirculoCuidado:
+    """Pendiente de ubicar en el mapa de contexto (safety vs. identity/assistant).
+
+    Safety sólo conserva reglas de acceso estrictamente de seguridad Rikuy.
+    """
+
     identificador: str
     cuidadoras: list[object] = field(default_factory=list)
 
@@ -46,47 +50,25 @@ class CirculoCuidado:
             self.cuidadoras.append(cuidadora)
 
 
-@dataclass
-class Geocerca:
-    identificador: str
-    nombre: str
-    centro: CoordenadaGPS
-    radio_metros: float
-    nivel_riesgo: str = "precaucion"
-
-    def __post_init__(self) -> None:
-        if self.radio_metros <= 0:
-            raise ValueError("Geocerca requiere radio positivo.")
+def crear_capsula_iot(identificador: str, portadora_id: str, umbral_watchdog_segundos: int = UMBRAL_WATCHDOG_SEGUNDOS) -> CapsulaIoT:
+    return CapsulaIoT(identificador, portadora_id, WatchdogContinuidad(identificador, umbral_watchdog_segundos))
 
 
-@dataclass
-class CapsulaIoT:
-    """Raíz del agregado; valida latido biométrico y umbral del WatchdogContinuidad."""
-    identificador: str
-    portadora_id: str
-    umbral_watchdog_segundos: int = 60
-    ultima_telemetria: TelemetriaBiometrica | None = None
-    ultimo_latido_en: datetime | None = None
-
-    def registrar_latido(self, telemetria: TelemetriaBiometrica, instante: datetime | None = None) -> None:
-        self.ultima_telemetria = telemetria
-        self.ultimo_latido_en = instante or datetime.now(timezone.utc)
-
-    def watchdog_activado(self, ahora: datetime | None = None) -> bool:
-        if self.ultimo_latido_en is None:
-            return True
-        referencia = ahora or datetime.now(timezone.utc)
-        latido = self.ultimo_latido_en
-        if latido.tzinfo is None:
-            latido = latido.replace(tzinfo=timezone.utc)
-        return (referencia - latido).total_seconds() > self.umbral_watchdog_segundos
+def crear_geocerca(
+    identificador: str,
+    nombre: str,
+    centro: CoordenadaGPS,
+    radio_metros: float,
+    nivel_riesgo: NivelRiesgo | str = NivelRiesgo.PRECAUCION,
+) -> Geocerca:
+    return Geocerca(identificador, nombre, centro, radio_metros, NivelRiesgo(nivel_riesgo))
 
 
-def crear_capsula_iot(identificador: str, portadora_id: str, umbral_watchdog_segundos: int = 60) -> CapsulaIoT:
-    if umbral_watchdog_segundos <= 0:
-        raise ValueError("WatchdogContinuidad requiere umbral positivo.")
-    return CapsulaIoT(identificador, portadora_id, umbral_watchdog_segundos)
-
-
-def crear_geocerca(identificador: str, nombre: str, centro: CoordenadaGPS, radio_metros: float, nivel_riesgo: str = "precaucion") -> Geocerca:
-    return Geocerca(identificador, nombre, centro, radio_metros, nivel_riesgo)
+__all__ = [
+    "UMBRAL_WATCHDOG_SEGUNDOS",
+    "AlertaSeguridad", "CapsulaIoT", "CirculoCuidado", "CoordenadaGPS", "DecisionCaida", "DetectorCaida",
+    "EstadoAlerta", "EstadoCaida", "EstadoContinuidad", "EstadoLectura", "EvaluadorGeocercas", "Geocerca",
+    "LecturaSensor", "ModoSilencioso", "MuestraAceleracion", "NivelRiesgo", "OrigenUbicacion", "PatronHaptico",
+    "PoliticaDeduplicacion", "PoliticaDeteccionCaida", "ResultadoGeocerca", "Severidad", "TelemetriaBiometrica",
+    "TipoAlerta", "WatchdogContinuidad", "crear_capsula_iot", "crear_geocerca", "distancia_haversine_metros",
+]
