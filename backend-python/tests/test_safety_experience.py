@@ -1,0 +1,290 @@
+"""Pruebas de Integrante 2: dominio safety / Rikuy y gestos hápticos (sin red, BD ni FastAPI)."""
+from __future__ import annotations
+
+import ast
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from app.domain.safety.lenguaje import (
+    CapsulaIoT,
+    CoordenadaGPS,
+    DetectorCaida,
+    EstadoCaida,
+    EstadoContinuidad,
+    EstadoLectura,
+    Geocerca,
+    LecturaSensor,
+    MuestraAceleracion,
+    NivelRiesgo,
+    OrigenUbicacion,
+    PatronHaptico,
+    TelemetriaBiometrica,
+    TipoAlerta,
+    WatchdogContinuidad,
+    distancia_haversine_metros,
+)
+from app.domain.safety.valores import RANGO_BATERIA, RANGO_FRECUENCIA_CARDIACA, RANGO_SPO2
+from app.domain.communication.gestos_hapticos import (
+    PATRONES_POR_GESTO,
+    EnvioGestoHaptico,
+    EstadoEnvioGesto,
+    PatronVibracion,
+)
+from app.domain.communication.lenguaje import GestoAfectivo
+
+T0 = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+CAROLINA = CoordenadaGPS(-0.1807, -78.4678, "Parque La Carolina", OrigenUbicacion.MODULO_GPS)
+ZONA_PELIGROSA = Geocerca("GEO-1", "Sector de riesgo", CAROLINA, 200, NivelRiesgo.PELIGROSA)
+
+
+def segundos(n: float) -> timedelta:
+    return timedelta(seconds=n)
+
+
+def telemetria(id_lectura: str = "L-1", instante: datetime = T0, **extra) -> TelemetriaBiometrica:
+    datos = dict(
+        identificador_lectura=id_lectura,
+        capsula_id="RKY-7429",
+        registrada_en=instante,
+        frecuencia_cardiaca=LecturaSensor.valida(80, RANGO_FRECUENCIA_CARDIACA),
+        spo2=LecturaSensor.no_validada(98, RANGO_SPO2),
+        bateria=LecturaSensor.valida(90, RANGO_BATERIA),
+        coordenada=CoordenadaGPS(-0.2100, -78.4900, "Lejos", OrigenUbicacion.MODULO_GPS),
+    )
+    datos.update(extra)
+    return TelemetriaBiometrica(**datos)
+
+
+def tipos(eventos) -> list[str]:
+    return [e.tipo for e in eventos]
+
+
+# ----------------------------------------------------------------- rangos y calidad
+class TestRangosYCalidad:
+    def test_coordenada_fuera_de_rango(self):
+        with pytest.raises(ValueError):
+            CoordenadaGPS(91, 0)
+        with pytest.raises(ValueError):
+            CoordenadaGPS(0, -181)
+
+    @pytest.mark.parametrize("valor", [29, 221])
+    def test_pulso_fuera_de_rango_fisiologico(self, valor):
+        with pytest.raises(ValueError):
+            LecturaSensor.valida(valor, RANGO_FRECUENCIA_CARDIACA)
+
+    def test_estados_de_lectura_distinguibles(self):
+        assert LecturaSensor.ausente().valor is None
+        assert LecturaSensor.sin_contacto().estado is EstadoLectura.SIN_CONTACTO
+        previa = LecturaSensor.ultimo_conocido(77, T0)
+        assert previa.estado is EstadoLectura.ULTIMO_CONOCIDO and not previa.es_confiable
+        assert not LecturaSensor.no_validada(98, RANGO_SPO2).es_confiable
+
+    def test_ausente_no_admite_valor_y_ultimo_conocido_exige_instante(self):
+        with pytest.raises(ValueError):
+            LecturaSensor(EstadoLectura.AUSENTE, 80)
+        with pytest.raises(ValueError):
+            LecturaSensor(EstadoLectura.ULTIMO_CONOCIDO, 80)
+
+    def test_instantes_sin_zona_se_rechazan(self):
+        with pytest.raises(ValueError):
+            telemetria(instante=datetime(2026, 12, 20, 12, 0))
+
+    def test_patron_haptico_valida_limites(self):
+        with pytest.raises(ValueError):
+            PatronHaptico("x", pulsos=0, encendido_ms=100)
+        with pytest.raises(ValueError):
+            PatronHaptico("x", pulsos=2, encendido_ms=5000)
+
+
+# --------------------------------------------------------------------- Haversine
+class TestHaversine:
+    def test_misma_coordenada_es_cero(self):
+        assert distancia_haversine_metros(CAROLINA, CAROLINA) == 0
+
+    def test_un_grado_de_latitud_mide_unos_111_km(self):
+        a, b = CoordenadaGPS(0, -78.5), CoordenadaGPS(1, -78.5)
+        assert distancia_haversine_metros(a, b) == pytest.approx(111_195, rel=1e-3)
+
+    def test_geocerca_contiene_por_radio(self):
+        cerca = CoordenadaGPS(-0.1810, -78.4680)
+        lejos = CoordenadaGPS(-0.2100, -78.4900)
+        assert ZONA_PELIGROSA.contiene(cerca)
+        assert not ZONA_PELIGROSA.contiene(lejos)
+
+
+# ---------------------------------------------------------------- detección de caída
+class TestDeteccionCaida:
+    detector = DetectorCaida()
+
+    def muestras(self, *valores_por_segundo):
+        return [MuestraAceleracion(g, T0 + segundos(i)) for i, g in enumerate(valores_por_segundo)]
+
+    def test_sin_impacto(self):
+        assert self.detector.evaluar(self.muestras(1.0, 1.1, 0.9), T0 + segundos(5)).estado is EstadoCaida.SIN_EVENTO
+
+    def test_impacto_seguido_de_reposo_confirma(self):
+        decision = self.detector.evaluar(self.muestras(3.2, 1.0, 1.05, 0.98), T0 + segundos(4))
+        assert decision.estado is EstadoCaida.CONFIRMADA and decision.pico_g == 3.2
+
+    def test_impacto_con_movimiento_posterior_se_descarta(self):
+        assert self.detector.evaluar(self.muestras(3.0, 1.8, 1.0, 1.0), T0 + segundos(4)).estado is EstadoCaida.DESCARTADA
+
+    def test_ventana_abierta_queda_pendiente(self):
+        assert self.detector.evaluar(self.muestras(3.0, 1.0), T0 + segundos(1)).estado is EstadoCaida.PENDIENTE
+
+    def test_un_pico_aislado_no_confirma(self):
+        decision = self.detector.evaluar(self.muestras(3.0), T0 + segundos(10))
+        assert decision.estado is EstadoCaida.DATOS_INSUFICIENTES
+
+
+# --------------------------------------------------------------------- watchdog
+class TestWatchdog:
+    def test_transiciones_completas(self):
+        w = WatchdogContinuidad("RKY-7429", umbral_segundos=60)
+        assert w.estado is EstadoContinuidad.SIN_LATIDOS
+        w.registrar_latido(T0)
+        assert w.estado is EstadoContinuidad.EN_LINEA
+        w.evaluar(T0 + segundos(60))
+        assert w.estado is EstadoContinuidad.EN_LINEA  # el umbral se debe *superar*
+        w.evaluar(T0 + segundos(61))
+        assert w.estado is EstadoContinuidad.EXPIRADO
+        w.registrar_latido(T0 + segundos(70))
+        assert w.estado is EstadoContinuidad.EN_LINEA
+
+    def test_sin_latidos_nunca_expira(self):
+        w = WatchdogContinuidad("RKY-7429")
+        w.evaluar(T0 + timedelta(hours=1))
+        assert w.estado is EstadoContinuidad.SIN_LATIDOS
+
+    def test_latido_desordenado_se_ignora(self):
+        w = WatchdogContinuidad("RKY-7429")
+        w.registrar_latido(T0 + segundos(30))
+        w.registrar_latido(T0)
+        assert w.ultimo_latido_en == T0 + segundos(30)
+
+
+# ----------------------------------------------------------------- agregado CapsulaIoT
+class TestCapsulaIoT:
+    def nueva(self) -> CapsulaIoT:
+        return CapsulaIoT("RKY-7429", "RKY-7429")
+
+    def test_expiracion_automatica_genera_una_sola_alerta_y_se_restaura(self):
+        capsula = self.nueva()
+        capsula.recibir_telemetria(telemetria("L-1", T0), [], T0)
+        capsula.extraer_eventos()
+
+        assert capsula.evaluar_continuidad(T0 + segundos(61)) is True
+        assert capsula.evaluar_continuidad(T0 + segundos(90)) is False
+        assert capsula.evaluar_continuidad(T0 + segundos(300)) is False
+        eventos = capsula.extraer_eventos()
+        assert tipos(eventos) == ["WatchdogExpirado"]
+        assert [a.tipo for a in capsula.alertas_abiertas] == [TipoAlerta.WATCHDOG]
+
+        capsula.recibir_telemetria(telemetria("L-2", T0 + segundos(310)), [], T0 + segundos(310))
+        assert "WatchdogRestaurado" in tipos(capsula.extraer_eventos())
+        assert capsula.alertas_abiertas == []
+        assert capsula.watchdog.estado is EstadoContinuidad.EN_LINEA
+
+    def test_boton_panico_se_deduplica_dentro_de_la_ventana(self):
+        capsula = self.nueva()
+        capsula.recibir_telemetria(telemetria("L-1", T0, boton_panico_presionado=True), [], T0)
+        capsula.recibir_telemetria(telemetria("L-2", T0 + segundos(5), boton_panico_presionado=True), [], T0 + segundos(5))
+        capsula.recibir_telemetria(telemetria("L-3", T0 + segundos(40), boton_panico_presionado=True), [], T0 + segundos(40))
+        assert tipos(capsula.extraer_eventos()).count("BotonPanicoActivado") == 2
+
+    def test_geocerca_peligrosa_alerta_una_vez(self):
+        capsula = self.nueva()
+        dentro = CoordenadaGPS(-0.1810, -78.4680, origen=OrigenUbicacion.MODULO_GPS)
+        for i in range(3):
+            capsula.recibir_telemetria(telemetria(f"L-{i}", T0 + segundos(i * 15), coordenada=dentro), [ZONA_PELIGROSA], T0 + segundos(i * 15))
+        assert tipos(capsula.extraer_eventos()).count("AlertaGeocercaActivada") == 1
+
+    def test_coordenada_de_respaldo_no_dispara_geocerca(self):
+        capsula = self.nueva()
+        respaldo = CoordenadaGPS(-0.1807, -78.4678, origen=OrigenUbicacion.RESPALDO_CONFIGURADO)
+        capsula.recibir_telemetria(telemetria(coordenada=respaldo), [ZONA_PELIGROSA], T0)
+        assert "AlertaGeocercaActivada" not in tipos(capsula.extraer_eventos())
+
+    def test_caida_confirmada_por_ventana_y_deduplicada(self):
+        capsula = self.nueva()
+        muestras = tuple(MuestraAceleracion(g, T0 + segundos(i)) for i, g in enumerate((3.1, 1.0, 1.0, 1.02)))
+        lectura = telemetria("L-1", T0, muestras_aceleracion=muestras)
+        capsula.recibir_telemetria(lectura, [], T0 + segundos(4))
+        capsula.recibir_telemetria(telemetria("L-2", T0 + segundos(10), caida_confirmada_por_dispositivo=True), [], T0 + segundos(10))
+        assert tipos(capsula.extraer_eventos()).count("AlertaCaidaDetectada") == 1
+
+    def test_impacto_aislado_no_es_caida(self):
+        capsula = self.nueva()
+        lectura = telemetria(muestras_aceleracion=(MuestraAceleracion(3.0, T0),))
+        capsula.recibir_telemetria(lectura, [], T0)
+        assert "AlertaCaidaDetectada" not in tipos(capsula.extraer_eventos())
+
+    def test_reenvio_de_la_misma_lectura_es_idempotente(self):
+        capsula = self.nueva()
+        assert capsula.recibir_telemetria(telemetria("L-1", boton_panico_presionado=True), [], T0) is True
+        assert capsula.recibir_telemetria(telemetria("L-1", boton_panico_presionado=True), [], T0) is False
+        assert tipos(capsula.extraer_eventos()).count("TelemetriaRecibida") == 1
+
+    def test_telemetria_de_otra_capsula_se_rechaza(self):
+        with pytest.raises(ValueError):
+            self.nueva().recibir_telemetria(telemetria(capsula_id="RKY-0000"), [], T0)
+
+    def test_gesto_haptico_sólo_se_solicita(self):
+        capsula = self.nueva()
+        solicitud = capsula.solicitar_gesto_haptico(PatronHaptico("toque", 2, 220, 160), "FAM-3018", T0)
+        (evento,) = capsula.extraer_eventos()
+        assert evento.tipo == "GestoHapticoSolicitado" and evento.solicitud_id == solicitud
+        assert evento.version == 1 and evento.carga()["ocurrido_en"] == T0.isoformat()
+
+
+# ------------------------------------------------------------- gestos hápticos
+class TestGestosHapticos:
+    def envio(self, gesto=GestoAfectivo.ABRAZO) -> EnvioGestoHaptico:
+        return EnvioGestoHaptico("G-1", gesto, "FAM-3018", "RKY-7429", T0)
+
+    def test_toque_abrazo_y_beso_vibran_distinto(self):
+        patrones = set(PATRONES_POR_GESTO.values())
+        assert len(patrones) == len(GestoAfectivo) == 3
+
+    def test_patron_fuera_de_rango(self):
+        with pytest.raises(ValueError):
+            PatronVibracion(pulsos=11, encendido_ms=100, apagado_ms=0)
+
+    def test_se_entrega_solo_con_acuse(self):
+        envio = self.envio()
+        assert envio.estado is EstadoEnvioGesto.SOLICITADO
+        envio.confirmar_entrega(T0 + segundos(2))
+        assert envio.estado is EstadoEnvioGesto.ENTREGADO
+        with pytest.raises(ValueError):
+            envio.marcar_fallo("tarde")
+
+    def test_sin_acuse_a_tiempo_no_se_da_por_vibrado(self):
+        envio = self.envio(GestoAfectivo.BESO)
+        assert envio.evaluar_tiempo_acuse(T0 + segundos(10)) is False
+        assert envio.evaluar_tiempo_acuse(T0 + segundos(16)) is True
+        assert envio.estado is EstadoEnvioGesto.SIN_ACUSE
+
+    def test_no_se_envia_a_si_mismo(self):
+        with pytest.raises(ValueError):
+            EnvioGestoHaptico("G-2", "TOQUE_CALMA", "RKY-7429", "RKY-7429", T0)
+
+
+# ---------------------------------------------------------- frontera de dependencias
+PROHIBIDOS = {"fastapi", "sqlalchemy", "pydantic", "numpy", "websockets", "starlette", "httpx", "app.infrastructure", "app.interfaces"}
+
+
+def test_dominio_safety_y_gestos_no_importan_infraestructura():
+    dominio = Path(__file__).resolve().parents[1] / "app" / "domain"
+    archivos = [*(dominio / "safety").glob("*.py"), dominio / "communication" / "gestos_hapticos.py"]
+    infracciones = []
+    for archivo in archivos:
+        for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
+            modulos = []
+            if isinstance(nodo, ast.Import):
+                modulos = [a.name for a in nodo.names]
+            elif isinstance(nodo, ast.ImportFrom) and nodo.module:
+                modulos = [nodo.module]
+            infracciones += [f"{archivo.name}: {m}" for m in modulos if any(m == p or m.startswith(p + ".") for p in PROHIBIDOS)]
+    assert infracciones == []
