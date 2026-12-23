@@ -7,6 +7,10 @@
  *  - Botón físico discreto RIKUY (GPIO 4, activo en LOW con pull-up interno)
  *  - Motor vibrador háptico (GPIO 5 vía transistor NPN / PWM para Toque de Cariño)
  *
+ * Gestos hápticos (Integrante 2): toque, abrazo y beso vibran distinto. Los patrones
+ * coinciden con backend-python/app/domain/communication/gestos_hapticos.py y cada
+ * gesto se confirma con POST /rikuy/gestos/{id}/acuse sólo después de vibrar.
+ *
  * Sincroniza cada 60s con HeartbeatWatchdog y envía alertas inmediatas ante caída o botón físico.
  */
 
@@ -55,15 +59,76 @@ double currentLat = -0.1807;
 double currentLon = -78.4678;
 
 // ======================= UTILIDADES HARDWARE =======================
-void triggerVibrationPattern(int pulses, int onMs, int offMs) {
+void triggerVibrationPattern(int pulses, int onMs, int offMs, int intensidad = 255) {
   for (int i = 0; i < pulses; i++) {
-    digitalWrite(VIBRATION_MOTOR_PIN, HIGH);
+    analogWrite(VIBRATION_MOTOR_PIN, intensidad);  // PWM 0-255: intensidad del motor
     delay(onMs);
-    digitalWrite(VIBRATION_MOTOR_PIN, LOW);
+    analogWrite(VIBRATION_MOTOR_PIN, 0);
     if (i < pulses - 1) {
       delay(offMs);
     }
   }
+}
+
+// ======================= GESTOS HÁPTICOS =======================
+// Misma tabla que PATRONES_POR_GESTO del backend: se distinguen por el tacto.
+struct PatronGesto {
+  const char* nombre;
+  int pulsos;
+  int encendidoMs;
+  int apagadoMs;
+  int intensidad;
+};
+
+const PatronGesto PATRONES_GESTO[] = {
+  {"toque_calma", 2, 220, 160, 170},  // dos pulsos suaves y cortos
+  {"abrazo", 1, 1200, 0, 200},        // un pulso largo y envolvente
+  {"beso", 3, 90, 90, 255},           // tres pulsos rápidos
+};
+
+int intensidadPara(const char* nombre) {
+  for (const PatronGesto& p : PATRONES_GESTO) {
+    if (strcmp(p.nombre, nombre) == 0) return p.intensidad;
+  }
+  return 200;
+}
+
+bool patronValido(int pulsos, int encendidoMs, int apagadoMs) {
+  return pulsos >= 1 && pulsos <= 10 && encendidoMs >= 50 && encendidoMs <= 2000 && apagadoMs >= 0 && apagadoMs <= 2000;
+}
+
+void enviarAcuseGesto(const char* solicitudId, bool entregado, const char* motivo) {
+  if (WiFi.status() != WL_CONNECTED || strlen(solicitudId) == 0) {
+    return;
+  }
+  HTTPClient http;
+  String url = String("http://") + BACKEND_HOST + ":" + String(BACKEND_PORT) + "/rikuy/gestos/" + solicitudId + "/acuse";
+  http.begin(url);
+  http.addHeader("Content-Type", "application/json");
+  StaticJsonDocument<128> doc;
+  doc["entregado"] = entregado;
+  doc["motivo"] = motivo;
+  String body;
+  serializeJson(doc, body);
+  int httpCode = http.POST(body);
+  Serial.printf("[RIKUY] Acuse gesto %s -> %d\n", solicitudId, httpCode);
+  http.end();
+}
+
+void ejecutarGestoHaptico(JsonObject payload) {
+  const char* solicitudId = payload["solicitud_id"] | "";
+  const char* patron = payload["patron"] | "";
+  int pulsos = payload["pulsos"] | 0;
+  int encendidoMs = payload["encendido_ms"] | 0;
+  int apagadoMs = payload["apagado_ms"] | 0;
+
+  if (!patronValido(pulsos, encendidoMs, apagadoMs)) {
+    enviarAcuseGesto(solicitudId, false, "patron fuera de rango");
+    return;
+  }
+  Serial.printf("[KAYRA] Gesto %s recibido -> %d pulsos de %d ms\n", patron, pulsos, encendidoMs);
+  triggerVibrationPattern(pulsos, encendidoMs, apagadoMs, intensidadPara(patron));
+  enviarAcuseGesto(solicitudId, true, "");  // sólo después de vibrar
 }
 
 void initMPU6050() {
@@ -159,14 +224,16 @@ void onWebSocketEvent(WStype_t type, uint8_t* payload, size_t length) {
   if (type == WStype_CONNECTED) {
     Serial.println("[KAYRA WS] Conectado al servidor en tiempo real.");
   } else if (type == WStype_TEXT) {
-    StaticJsonDocument<512> doc;
+    StaticJsonDocument<768> doc;
     DeserializationError err = deserializeJson(doc, payload, length);
     if (err) return;
 
     const char* eventType = doc["type"] | "";
-    if (strcmp(eventType, "affection_touch") == 0) {
+    if (strcmp(eventType, "rikuy.GestoHapticoSolicitado") == 0) {
+      ejecutarGestoHaptico(doc["payload"].as<JsonObject>());
+    } else if (strcmp(eventType, "affection_touch") == 0) {
       Serial.println("[KAYRA] Toque de cariño recibido 💚 -> Vibración suave");
-      triggerVibrationPattern(2, 220, 160);
+      triggerVibrationPattern(2, 220, 160, intensidadPara("toque_calma"));
     } else if (strcmp(eventType, "care_request_updated") == 0) {
       triggerVibrationPattern(1, 150, 0);
     }
@@ -178,7 +245,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(PANIC_BUTTON_PIN, INPUT_PULLUP);
   pinMode(VIBRATION_MOTOR_PIN, OUTPUT);
-  digitalWrite(VIBRATION_MOTOR_PIN, LOW);
+  analogWrite(VIBRATION_MOTOR_PIN, 0);
 
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
   initMPU6050();
