@@ -372,3 +372,43 @@ void setup() {
     webSocket.onEvent(onWebSocketEvent);
     webSocket.setReconnectInterval(5000);
   }
+
+  // Confirmación háptica de encendido
+  triggerVibrationPattern(1, 120, 0);
+}
+
+void loop() {
+  webSocket.loop();
+  readMAX30102Sample();
+
+  // Caída: impacto fuerte + ventana de confirmación de 3 s en la pulsera.
+  float accelG = readMPU6050AccelMagnitudeG();
+  lastAccelG = accelG;
+  if (accelG >= FALL_THRESHOLD_G) {
+    float pico = accelG;
+    if (confirmarCaida(accelG, pico)) {
+      triggerVibrationPattern(3, 180, 120);
+      registrarEventoCritico(false, true, pico);
+    } else {
+      Serial.println("[RIKUY] Impacto descartado: hubo movimiento después del golpe.");
+    }
+  }
+
+  // Botón físico con antirrebote.
+  if (digitalRead(PANIC_BUTTON_PIN) == LOW && millis() - lastButtonPressMs > 2000UL) {
+    lastButtonPressMs = millis();
+    triggerVibrationPattern(2, 250, 120);
+    registrarEventoCritico(true, false, lastAccelG);
+  }
+
+  // Reintento de un evento crítico que no se pudo entregar.
+  if (pendiente.activo && millis() - ultimoReintentoMs >= REINTENTO_CRITICO_MS) {
+    intentarEventoCritico();
+  }
+
+  // Latido periódico para el WatchdogContinuidad (< 60 s).
+  if (!pendiente.activo && millis() - lastTelemetryMs >= WATCHDOG_INTERVAL_MS) {
+    lastTelemetryMs = millis();
+    enviarTelemetria(nuevaLecturaId(), false, false, lastAccelG);
+  }
+}
