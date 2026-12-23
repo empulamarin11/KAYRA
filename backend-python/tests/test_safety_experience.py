@@ -288,3 +288,151 @@ def test_dominio_safety_y_gestos_no_importan_infraestructura():
                 modulos = [nodo.module]
             infracciones += [f"{archivo.name}: {m}" for m in modulos if any(m == p or m.startswith(p + ".") for p in PROHIBIDOS)]
     assert infracciones == []
+    
+    
+
+# ================================================================ backend HTTP + SQLite
+import asyncio
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.application.use_cases.safety_experience_use_cases import RelojPort
+from app.infrastructure.persistence.database import Base
+from app.infrastructure.persistence.safety_experience_models import EventoOutboxModel
+from app.interfaces.api import safety_experience_router as modulo_router
+
+
+class RelojFijo(RelojPort):
+    def __init__(self, instante: datetime) -> None:
+        self.instante = instante
+
+    def ahora(self) -> datetime:
+        return self.instante
+
+    def avanzar(self, n: float) -> None:
+        self.instante += segundos(n)
+
+
+class PublicadorEnMemoria:
+    def __init__(self) -> None:
+        self.tipos: list[str] = []
+
+    async def publicar(self, eventos) -> None:
+        self.tipos.extend(e.tipo for e in eventos)
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    """Compone sólo el router /rikuy con una base SQLite temporal (sin main.py ni kayra.db)."""
+    motor = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'rikuy.db'}", poolclass=NullPool)
+    fabrica = async_sessionmaker(motor, expire_on_commit=False)
+
+    async def crear_tablas():
+        async with motor.begin() as conexion:
+            await conexion.run_sync(Base.metadata.create_all)
+
+    asyncio.run(crear_tablas())
+
+    async def sesion_prueba():
+        async with fabrica() as sesion:
+            yield sesion
+
+    reloj = RelojFijo(T0)
+    publicador = PublicadorEnMemoria()
+    monkeypatch.setattr(modulo_router, "reloj_safety", reloj)
+    aplicacion = FastAPI()
+    aplicacion.include_router(modulo_router.router)
+    aplicacion.dependency_overrides[modulo_router.obtener_sesion_safety] = sesion_prueba
+    aplicacion.dependency_overrides[modulo_router.obtener_publicador] = lambda: publicador
+
+    async def contar_outbox() -> int:
+        async with fabrica() as sesion:
+            return await sesion.scalar(select(func.count()).select_from(EventoOutboxModel))
+
+    cliente = TestClient(aplicacion)
+    cliente.reloj, cliente.publicador = reloj, publicador
+    cliente.contar_outbox = lambda: asyncio.run(contar_outbox())
+    return cliente
+
+
+PAYLOAD_FIRMWARE = {
+    "carrier_id": "RKY-7429", "heart_rate_bpm": 78, "spo2_percent": 98.2, "accel_magnitude_g": 1.0,
+    "battery_percent": 80, "latitude": -0.1807, "longitude": -78.4678,
+}
+
+
+class TestBackendRikuy:
+    def test_payload_actual_del_firmware_se_acepta_y_marca_calidad(self, api):
+        respuesta = api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1"})
+        assert respuesta.status_code == 200
+        cuerpo = respuesta.json()
+        assert cuerpo["procesada"] is True and cuerpo["eventos"] == ["TelemetriaRecibida"]
+        sensores = cuerpo["capsula"]["sensores"]
+        assert sensores["spo2"]["estado"] == "no_validada"
+        assert sensores["coordenada"]["es_respaldo"] is True
+        assert cuerpo["capsula"]["continuidad"]["estado"] == "en_linea"
+
+    def test_reenvio_de_lectura_es_idempotente(self, api):
+        api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1", "panic_button_pressed": True})
+        segunda = api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1", "panic_button_pressed": True})
+        assert segunda.json()["procesada"] is False
+        assert api.publicador.tipos.count("BotonPanicoActivado") == 1
+
+    def test_eventos_quedan_en_outbox_y_se_publican_tras_el_commit(self, api):
+        api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1", "panic_button_pressed": True})
+        assert api.contar_outbox() == 2
+        assert api.publicador.tipos == ["BotonPanicoActivado", "TelemetriaRecibida"]
+
+    def test_watchdog_expira_por_el_worker_una_sola_vez_y_se_restaura(self, api):
+        api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1"})
+        api.reloj.avanzar(61)
+        assert api.post("/rikuy/continuidad/evaluar").json()["capsulas_expiradas"] == ["RKY-7429"]
+        api.reloj.avanzar(30)
+        assert api.post("/rikuy/continuidad/evaluar").json()["capsulas_expiradas"] == []
+        estado = api.get("/rikuy/capsulas/RKY-7429").json()
+        assert estado["continuidad"]["estado"] == "expirado"
+        assert [a["tipo"] for a in estado["alertas_abiertas"]] == ["watchdog"]
+
+        recuperada = api.post(
+            "/rikuy/telemetria",
+            json={**PAYLOAD_FIRMWARE, "reading_id": "R-2", "recorded_at": api.reloj.ahora().isoformat()},
+        ).json()
+        assert "WatchdogRestaurado" in recuperada["eventos"]
+        assert recuperada["capsula"]["alertas_abiertas"] == []
+
+    def test_geocerca_peligrosa_con_gps_real_alerta(self, api):
+        creada = api.post(
+            "/rikuy/geocercas",
+            json={"portadora_id": "RKY-7429", "nombre": "Sector de riesgo", "latitud": -0.1807, "longitud": -78.4678, "radio_metros": 200, "nivel_riesgo": "peligrosa"},
+        )
+        assert creada.status_code == 201
+        assert len(api.get("/rikuy/geocercas/RKY-7429").json()) == 1
+        respuesta = api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1", "location_source": "modulo_gps"})
+        assert "AlertaGeocercaActivada" in respuesta.json()["eventos"]
+        assert api.delete(f"/rikuy/geocercas/{creada.json()['id']}").status_code == 204
+        assert api.get("/rikuy/geocercas/RKY-7429").json() == []
+
+    def test_gesto_queda_solicitado_hasta_el_acuse(self, api):
+        api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1"})
+        envio = api.post("/rikuy/gestos", json={"gesto": "ABRAZO", "remitente_id": "FAM-3018", "capsula_id": "RKY-7429"})
+        assert envio.status_code == 202
+        datos = envio.json()
+        assert datos["estado"] == "solicitado" and datos["patron"]["encendido_ms"] == 1200
+        assert "GestoHapticoSolicitado" in api.publicador.tipos
+        acuse = api.post(f"/rikuy/gestos/{datos['id']}/acuse", json={"entregado": True})
+        assert acuse.json()["estado"] == "entregado"
+
+    def test_gesto_sin_acuse_a_tiempo(self, api):
+        api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "R-1"})
+        envio = api.post("/rikuy/gestos", json={"gesto": "BESO", "remitente_id": "FAM-3018", "capsula_id": "RKY-7429"}).json()
+        api.reloj.avanzar(20)
+        assert api.get(f"/rikuy/gestos/{envio['id']}").json()["estado"] == "sin_acuse"
+
+    def test_errores_controlados(self, api):
+        assert api.get("/rikuy/capsulas/RKY-0000").status_code == 404
+        assert api.post("/rikuy/gestos", json={"gesto": "BESO", "remitente_id": "FAM-1", "capsula_id": "RKY-0000"}).status_code == 404
+        assert api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "heart_rate_bpm": 500}).status_code == 422
