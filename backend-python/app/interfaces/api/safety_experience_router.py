@@ -1,0 +1,249 @@
+"""Adaptador primario HTTP de safety / Rikuy (prefijo ``/rikuy``).
+
+El router sólo traduce HTTP ↔ aplicación: valida con los esquemas, delega en los
+casos de uso y arma la respuesta. No modifica ``main.py``: el Integrante 1 lo
+registra con ``app.include_router(router)`` y arranca ``vigilar_continuidad`` en
+el ``lifespan`` para que el watchdog expire solo.
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import AsyncIterator, Sequence
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.use_cases.safety_experience_use_cases import (
+    CapsulaNoEncontrada,
+    ConfirmarAcuseGesto,
+    ConsultarCapsulaRikuy,
+    ConsultarGesto,
+    EnviarGestoAfectivo,
+    EnvioNoEncontrado,
+    EvaluarContinuidadRikuy,
+    GestionarGeocercas,
+    PublicadorEventosSafetyPort,
+    RegistrarTelemetriaRikuy,
+    RelojPort,
+    RelojSistema,
+)
+from app.domain.communication.gestos_hapticos import EnvioGestoHaptico
+from app.domain.safety.eventos import EventoSafety
+from app.domain.safety.lenguaje import CapsulaIoT
+from app.infrastructure.persistence import safety_experience_models  # noqa: F401  (registra las tablas rikuy_*)
+from app.infrastructure.persistence.database import AsyncSessionLocal
+from app.infrastructure.persistence.safety_experience_sqlite import SqliteUnidadTrabajoSafety
+from app.infrastructure.realtime.ws_manager import ws_manager
+from app.interfaces.api.safety_experience_schemas import (
+    AcuseGestoRequest,
+    GeocercaRequest,
+    GestoRequest,
+    TelemetriaEsp32Request,
+    a_geocerca_dominio,
+    a_gesto_dominio,
+    a_telemetria_dominio,
+    coordenada_a_json,
+    geocerca_a_json,
+    lectura_a_json,
+)
+
+router = APIRouter(prefix="/rikuy", tags=["Rikuy · Safety"])
+
+
+# ============================================================ adaptadores y composición
+class PublicadorWebSocketSafety(PublicadorEventosSafetyPort):
+    """Entrega cada evento a la Portadora (y su Cuidadora cuando el canal la conoce)."""
+
+    async def publicar(self, eventos: Sequence[EventoSafety]) -> None:
+        for evento in eventos:
+            try:
+                await ws_manager.broadcast_to_pair(
+                    carrier_id=evento.portadora_id,
+                    caregiver_id=None,
+                    event_type=f"rikuy.{evento.tipo}",
+                    payload={"version": evento.version, **evento.carga()},
+                )
+            except Exception:  # la entrega en vivo nunca debe deshacer lo ya confirmado
+                continue
+
+
+async def obtener_sesion_safety() -> AsyncIterator[AsyncSession]:
+    async with AsyncSessionLocal() as sesion:
+        yield sesion
+
+
+def obtener_publicador() -> PublicadorEventosSafetyPort:
+    return PublicadorWebSocketSafety()
+
+
+# Reloj compartido; las pruebas lo reemplazan para simular el paso del tiempo.
+reloj_safety: RelojPort = RelojSistema()
+
+
+def _componer(caso, sesion: AsyncSession, publicador: PublicadorEventosSafetyPort):
+    return caso(SqliteUnidadTrabajoSafety(sesion), publicador, reloj_safety)
+
+
+# ================================================================== vistas de salida
+def _capsula_a_json(capsula: CapsulaIoT) -> dict:
+    w = capsula.watchdog
+    t = capsula.ultima_telemetria
+    return {
+        "capsula_id": capsula.identificador,
+        "portadora_id": capsula.portadora_id,
+        "continuidad": {
+            "estado": w.estado.value,
+            "ultimo_latido_en": w.ultimo_latido_en.isoformat() if w.ultimo_latido_en else None,
+            "umbral_segundos": w.umbral_segundos,
+            "ultima_coordenada_conocida": coordenada_a_json(w.ultima_coordenada_conocida),
+        },
+        "sensores": None
+        if t is None
+        else {
+            "registrada_en": t.registrada_en.isoformat(),
+            "frecuencia_cardiaca": lectura_a_json(t.frecuencia_cardiaca),
+            "spo2": lectura_a_json(t.spo2),
+            "bateria": lectura_a_json(t.bateria),
+            "coordenada": coordenada_a_json(t.coordenada),
+        },
+        "alertas_abiertas": [
+            {
+                "id": a.identificador,
+                "tipo": a.tipo.value,
+                "severidad": a.severidad.value,
+                "estado": a.estado.value,
+                "creada_en": a.creada_en.isoformat(),
+                "coordenada": coordenada_a_json(a.coordenada),
+            }
+            for a in capsula.alertas_abiertas
+        ],
+    }
+
+
+def _envio_a_json(envio: EnvioGestoHaptico) -> dict:
+    p = envio.patron
+    return {
+        "id": envio.identificador,
+        "gesto": envio.gesto.value,
+        "estado": envio.estado.value,
+        "remitente_id": envio.remitente_id,
+        "destinatario_id": envio.destinatario_id,
+        "solicitado_en": envio.solicitado_en.isoformat(),
+        "confirmado_en": envio.confirmado_en.isoformat() if envio.confirmado_en else None,
+        "motivo_fallo": envio.motivo_fallo or None,
+        "patron": {"pulsos": p.pulsos, "encendido_ms": p.encendido_ms, "apagado_ms": p.apagado_ms, "intensidad": p.intensidad},
+    }
+
+
+# ========================================================================== endpoints
+@router.post("/telemetria")
+async def registrar_telemetria(
+    dto: TelemetriaEsp32Request,
+    sesion: AsyncSession = Depends(obtener_sesion_safety),
+    publicador: PublicadorEventosSafetyPort = Depends(obtener_publicador),
+):
+    caso = _componer(RegistrarTelemetriaRikuy, sesion, publicador)
+    try:
+        telemetria = a_telemetria_dominio(dto, caso.reloj.ahora())
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    resultado = await caso.ejecutar(telemetria)
+    return {
+        "procesada": resultado.procesada,
+        "eventos": [e.tipo for e in resultado.eventos],
+        "capsula": _capsula_a_json(resultado.capsula),
+    }
+
+
+@router.get("/capsulas/{capsula_id}")
+async def consultar_capsula(capsula_id: str, sesion: AsyncSession = Depends(obtener_sesion_safety)):
+    try:
+        capsula = await _componer(ConsultarCapsulaRikuy, sesion, obtener_publicador()).ejecutar(capsula_id)
+    except CapsulaNoEncontrada as error:
+        raise HTTPException(status_code=404, detail="Cápsula sin telemetría registrada.") from error
+    return _capsula_a_json(capsula)
+
+
+@router.post("/continuidad/evaluar")
+async def evaluar_continuidad(
+    sesion: AsyncSession = Depends(obtener_sesion_safety),
+    publicador: PublicadorEventosSafetyPort = Depends(obtener_publicador),
+):
+    """Ejecuta una ronda del watchdog a demanda (el worker hace lo mismo cada 15 s)."""
+    resultado = await _componer(EvaluarContinuidadRikuy, sesion, publicador).ejecutar()
+    return {"capsulas_expiradas": list(resultado.capsulas_expiradas)}
+
+
+@router.get("/geocercas/{portadora_id}")
+async def listar_geocercas(portadora_id: str, sesion: AsyncSession = Depends(obtener_sesion_safety)):
+    geocercas = await _componer(GestionarGeocercas, sesion, obtener_publicador()).listar(portadora_id)
+    return [geocerca_a_json(g) for g in geocercas]
+
+
+@router.post("/geocercas", status_code=201)
+async def crear_geocerca(dto: GeocercaRequest, sesion: AsyncSession = Depends(obtener_sesion_safety)):
+    geocerca = await _componer(GestionarGeocercas, sesion, obtener_publicador()).crear(dto.portadora_id, a_geocerca_dominio(dto))
+    return geocerca_a_json(geocerca)
+
+
+@router.delete("/geocercas/{geocerca_id}", status_code=204)
+async def eliminar_geocerca(geocerca_id: str, sesion: AsyncSession = Depends(obtener_sesion_safety)):
+    if not await _componer(GestionarGeocercas, sesion, obtener_publicador()).eliminar(geocerca_id):
+        raise HTTPException(status_code=404, detail="Geocerca no encontrada.")
+
+
+@router.post("/gestos", status_code=202)
+async def enviar_gesto(
+    dto: GestoRequest,
+    sesion: AsyncSession = Depends(obtener_sesion_safety),
+    publicador: PublicadorEventosSafetyPort = Depends(obtener_publicador),
+):
+    """202 Accepted: el gesto queda SOLICITADO; sólo el acuse de la cápsula lo marca ENTREGADO."""
+    try:
+        envio = await _componer(EnviarGestoAfectivo, sesion, publicador).ejecutar(
+            a_gesto_dominio(dto), dto.remitente_id, dto.capsula_id
+        )
+    except CapsulaNoEncontrada as error:
+        raise HTTPException(status_code=404, detail="La cápsula aún no se ha conectado.") from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return _envio_a_json(envio)
+
+
+@router.post("/gestos/{envio_id}/acuse")
+async def confirmar_acuse(envio_id: str, dto: AcuseGestoRequest, sesion: AsyncSession = Depends(obtener_sesion_safety)):
+    try:
+        envio = await _componer(ConfirmarAcuseGesto, sesion, obtener_publicador()).ejecutar(envio_id, dto.entregado, dto.motivo)
+    except EnvioNoEncontrado as error:
+        raise HTTPException(status_code=404, detail="Envío no encontrado.") from error
+    return _envio_a_json(envio)
+
+
+@router.get("/gestos/{envio_id}")
+async def consultar_gesto(envio_id: str, sesion: AsyncSession = Depends(obtener_sesion_safety)):
+    try:
+        envio = await _componer(ConsultarGesto, sesion, obtener_publicador()).ejecutar(envio_id)
+    except EnvioNoEncontrado as error:
+        raise HTTPException(status_code=404, detail="Envío no encontrado.") from error
+    return _envio_a_json(envio)
+
+
+# ============================================================== worker del watchdog
+async def vigilar_continuidad(intervalo_segundos: float = 15.0) -> None:
+    """Bucle para el ``lifespan`` de main.py: revisa los watchdogs sin intervención manual.
+
+    Uso (lo agrega el Integrante 1):
+        tarea = asyncio.create_task(vigilar_continuidad())
+        ...
+        tarea.cancel()
+    """
+    publicador = obtener_publicador()
+    while True:
+        try:
+            async with AsyncSessionLocal() as sesion:
+                await _componer(EvaluarContinuidadRikuy, sesion, publicador).ejecutar()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # un fallo puntual no detiene la vigilancia
+            pass
+        await asyncio.sleep(intervalo_segundos)
