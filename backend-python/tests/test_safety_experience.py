@@ -320,9 +320,14 @@ class RelojFijo(RelojPort):
 class PublicadorEnMemoria:
     def __init__(self) -> None:
         self.tipos: list[str] = []
+        self.eventos: list = []
 
     async def publicar(self, eventos) -> None:
         self.tipos.extend(e.tipo for e in eventos)
+        self.eventos.extend(eventos)
+
+    def ultimo(self, tipo: str):
+        return next(e for e in reversed(self.eventos) if e.tipo == tipo)
 
 
 @pytest.fixture
@@ -422,7 +427,8 @@ class TestBackendRikuy:
         assert envio.status_code == 202
         datos = envio.json()
         assert datos["estado"] == "solicitado" and datos["patron"]["encendido_ms"] == 1200
-        assert "GestoHapticoSolicitado" in api.publicador.tipos
+        # La cápsula recibe el mismo id que luego usa para el acuse.
+        assert api.publicador.ultimo("GestoHapticoSolicitado").solicitud_id == datos["id"]
         acuse = api.post(f"/rikuy/gestos/{datos['id']}/acuse", json={"entregado": True})
         assert acuse.json()["estado"] == "entregado"
 

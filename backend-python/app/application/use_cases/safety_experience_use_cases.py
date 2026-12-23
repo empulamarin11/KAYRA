@@ -16,9 +16,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Sequence
-import uuid
 
-from app.domain.communication.gestos_hapticos import EnvioGestoHaptico
+
+from app.domain.communication.gestos_hapticos import EnvioGestoHaptico, patron_para
 from app.domain.communication.lenguaje import GestoAfectivo
 from app.domain.safety.eventos import EventoSafety
 from app.domain.safety.lenguaje import CapsulaIoT, Geocerca, PatronHaptico, TelemetriaBiometrica
@@ -202,18 +202,20 @@ class EnviarGestoAfectivo(_CasoDeUsoSafety):
         capsula = await self.uow.capsulas.obtener(capsula_id)
         if capsula is None:
             raise CapsulaNoEncontrada(capsula_id)
+            
+        patron = patron_para(gesto)
+        # El id de la solicitud que viaja a la cápsula ES el id del envío: así su acuse lo encuentra.
+        solicitud_id = capsula.solicitar_gesto_haptico(
+            PatronHaptico(gesto.value.lower(), patron.pulsos, patron.encendido_ms, patron.apagado_ms),
+            solicitado_por=remitente_id,
+            ahora=ahora,
+        )
         envio = EnvioGestoHaptico(
-            identificador=f"GST-{uuid.uuid4().hex[:10].upper()}",
+            identificador=solicitud_id,
             gesto=gesto,
             remitente_id=remitente_id,
             destinatario_id=capsula.portadora_id,
             solicitado_en=ahora,
-        )
-        patron = envio.patron
-        capsula.solicitar_gesto_haptico(
-            PatronHaptico(gesto.value.lower(), patron.pulsos, patron.encendido_ms, patron.apagado_ms),
-            solicitado_por=remitente_id,
-            ahora=ahora,
         )
         await self.uow.gestos.guardar(envio)
         await self._confirmar_y_publicar(capsula.extraer_eventos())
