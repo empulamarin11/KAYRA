@@ -1,0 +1,25 @@
+/**
+ * Raíz de composición de safety / Rikuy: construye el cliente API y lo inyecta en los casos de uso.
+ * La presentación recibe capacidades listas sin conocer REST ni la ACL. Mismo estilo que identityComposition.js.
+ */
+
+import { ConsultarRutaSegura } from '../../application/safety/consultarRutaSegura';
+import { RikuyApiAdapter } from '../api/RikuyApiAdapter';
+import { useKayraStore } from '../storage/useKayraStore.js';
+
+/**
+ * @param {{apiClient?: object, obtenerSnapshotRespaldo?: () => object|null}} dependencias - Adaptadores opcionales para pruebas.
+ * @returns {Readonly<object>} Casos de uso listos para la presentación.
+ */
+export const crearComposicionSafety = (dependencias = {}) => {
+  const repositorioRikuy = new RikuyApiAdapter({
+    obtenerSnapshotRespaldo: () => useKayraStore.getState().snapshot,
+    ...dependencias,
+  });
+  return Object.freeze({
+    consultarRutaSegura: new ConsultarRutaSegura({ repositorioRikuy }),
+  });
+};
+
+/** Composición predeterminada con los adaptadores reales del proyecto. */
+export const safetyComposition = crearComposicionSafety();
