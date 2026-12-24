@@ -1,77 +1,149 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useRouter } from 'expo-router';
-import { ShieldCheck, HeartHandshake, Sparkles } from 'lucide-react-native';
 import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
-import { BadgePill } from '../../components/atoms/BadgePill.jsx';
-import { Button } from '../../components/atoms/Button.jsx';
-import { CardSurface } from '../../components/atoms/CardSurface.jsx';
 import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
+import { WelcomeCarousel } from '../../components/organisms/WelcomeCarousel.jsx';
 import { AuthOnboardingTemplate } from '../../components/templates/AuthOnboardingTemplate.jsx';
+
+/** Colores exactos de Figma (01 · Bienvenida KAYRA). */
+const FIGMA = Object.freeze({
+  textoFuerte: '#163C36',
+  textoSuave: '#405C53',
+  haloExterior: '#D8F4E6',
+  haloInterior: '#F4FCF7',
+  degradadoInicio: '#0F766E',
+  degradadoFin: '#115E59',
+  botonSecundario: '#E5F2ED',
+});
+
+const FONDO_AMANECER = require('../../../../assets/onboarding/atmosfera-amanecer.png');
+
+/** Botón principal con degradado verde, alto 60 y radio 16 como en Figma. */
+const BotonPrincipal = ({ etiqueta, onPress }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etiqueta} style={({ pressed }) => [styles.botonPrincipal, pressed && styles.presionado]}>
+    <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
+      <Defs>
+        <LinearGradient id="degradadoComenzar" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={FIGMA.degradadoInicio} />
+          <Stop offset="1" stopColor={FIGMA.degradadoFin} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100" height="100" fill="url(#degradadoComenzar)" />
+    </Svg>
+    <Typography variant="bodyBold" color={colors.white} align="center" style={styles.textoBoton}>{etiqueta}</Typography>
+  </Pressable>
+);
+
+/** Botón secundario verde claro, alto 52 y radio 24 como en Figma. */
+const BotonSecundario = ({ etiqueta, onPress }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etiqueta} style={({ pressed }) => [styles.botonSecundario, pressed && styles.presionado]}>
+    <Typography variant="bodyBold" color={FIGMA.textoFuerte} align="center" style={styles.textoBoton}>{etiqueta}</Typography>
+  </Pressable>
+);
+
+/**
+ * Pantallas Figma 01 · Bienvenida KAYRA, 01B · Sendero seguro y 01C · Tu bienestar.
+ * Un solo carrusel muestra las tres tarjetas; los botones llevan al registro (03) o al login (02).
+ */
 export const WelcomeScreen = () => {
-    const router = useRouter();
-    return (<AuthOnboardingTemplate>
-      <View style={styles.hero}>
-        <KayraLogo size={96}/>
-        <BadgePill label="RIKUY + KAWSAY · Ecuador" tone="teal"/>
-        <Typography variant="display" color={colors.nightSlate} align="center">
-          KAYRA
-        </Typography>
-        <Typography variant="h2" color={colors.primaryTeal} align="center">
-          Protección Física y Bienestar Conductual en Familia
-        </Typography>
-        <Typography variant="body" color={colors.mutedText} align="center">
-          Acompañamiento respetuoso sin vigilancia invasiva. Cápsula inteligente ESP32-C3, línea base de 7 días y privacidad bajo la LOPDP.
-        </Typography>
-      </View>
-
-      <View style={styles.features}>
-        <CardSurface tone="mint" radius="miniCard" padding={spacing.md} style={styles.featureCard}>
-          <ShieldCheck size={20} color={colors.primaryTeal}/>
-          <View style={{ flex: 1 }}>
-            <Typography variant="bodyBold" color={colors.nightSlate}>
-              RIKUY · Continuidad 60s
-            </Typography>
-            <Typography variant="caption" color={colors.mutedText}>
-              Detección de caídas, geocercas seguras y Watchdog con respaldo SMS.
-            </Typography>
+  const router = useRouter();
+  return (
+    <AuthOnboardingTemplate fondo={FONDO_AMANECER} centrado={false}>
+      <View style={styles.encabezado}>
+        <View style={styles.marca}>
+          <View style={styles.haloExterior}>
+            <View style={styles.haloInterior}>
+              <KayraLogo size={30} />
+            </View>
           </View>
-        </CardSurface>
-
-        <CardSurface tone="surface" radius="miniCard" padding={spacing.md} style={styles.featureCard}>
-          <HeartHandshake size={20} color={colors.vitalEmerald}/>
-          <View style={{ flex: 1 }}>
-            <Typography variant="bodyBold" color={colors.nightSlate}>
-              KAWSAY · Cuidado Positivo
-            </Typography>
-            <Typography variant="caption" color={colors.mutedText}>
-              Check-in emocional, respiración guiada 4s/6s y cofre semanal sin penalizaciones.
-            </Typography>
+          <View>
+            <Typography variant="h1" color={FIGMA.textoFuerte} style={styles.nombreMarca}>KAYRA</Typography>
+            <Typography variant="caption" color={FIGMA.textoSuave} style={styles.firma}>Cuidado en familia</Typography>
           </View>
-        </CardSurface>
+        </View>
+        <Typography variant="display" color={FIGMA.textoFuerte} style={styles.titulo}>Bienvenida</Typography>
       </View>
 
-      <View style={styles.actions}>
-        <Button label="Iniciar Sesión" variant="primary" onPress={() => router.push('/(auth)/login')}/>
-        <Button label="Crear Cuenta (+100 Puntos de Calma)" variant="outline" icon={<Sparkles size={18} color={colors.primaryTeal}/>} onPress={() => router.push('/(auth)/register')}/>
+      <WelcomeCarousel />
+
+      <View style={styles.acciones}>
+        <BotonPrincipal etiqueta="Comenzar ahora" onPress={() => router.push('/(auth)/register')} />
+        <BotonSecundario etiqueta="Ya tengo cuenta · Iniciar sesión" onPress={() => router.push('/(auth)/login')} />
       </View>
-    </AuthOnboardingTemplate>);
+    </AuthOnboardingTemplate>
+  );
 };
+
 const styles = StyleSheet.create({
-    hero: {
-        alignItems: 'center',
-        gap: spacing.sm,
-    },
-    features: {
-        gap: spacing.sm,
-    },
-    featureCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-    },
-    actions: {
-        gap: spacing.sm,
-    },
+  encabezado: {
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xs,
+  },
+  marca: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  haloExterior: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: FIGMA.haloExterior,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  haloInterior: {
+    width: 35,
+    height: 35,
+    borderRadius: 17.5,
+    backgroundColor: FIGMA.haloInterior,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nombreMarca: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '600',
+  },
+  firma: {
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  titulo: {
+    fontSize: 36,
+    lineHeight: 42,
+    fontWeight: '700',
+  },
+  acciones: {
+    gap: spacing.xs,
+  },
+  botonPrincipal: {
+    height: 60,
+    borderRadius: 16,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#115E59',
+    shadowOpacity: 0.24,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 4,
+  },
+  botonSecundario: {
+    height: 52,
+    borderRadius: 24,
+    backgroundColor: FIGMA.botonSecundario,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoBoton: {
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  presionado: {
+    opacity: 0.88,
+  },
 });
