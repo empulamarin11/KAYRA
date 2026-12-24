@@ -7,7 +7,18 @@
  *  - Botón físico discreto RIKUY (GPIO 4, activo en LOW con pull-up interno)
  *  - Motor vibrador háptico (GPIO 5 vía transistor NPN / PWM para Toque de Cariño)
  *
- * Sincroniza cada 60s con HeartbeatWatchdog y envía alertas inmediatas ante caída o botón físico.
+ * Gestos hápticos (Integrante 2): toque, abrazo y beso vibran distinto. Los patrones
+ * coinciden con backend-python/app/domain/communication/gestos_hapticos.py y cada
+ * gesto se confirma con POST /rikuy/gestos/{id}/acuse sólo después de vibrar.
+ *
+ * Telemetría confiable (Integrante 2):
+ *  - Cada lectura lleva reading_id único y recorded_at (NTP) para que el backend descarte reenvíos.
+ *  - Una caída se confirma en la pulsera con ventana de 3 s (impacto + reposo), igual que el dominio.
+ *  - Caída y botón de pánico NO se pierden: se reintentan cada 3 s hasta recibir HTTP 2xx.
+ *  - La SpO₂ se marca como no validada y la coordenada fija como respaldo configurado.
+ *  - Envía a POST /rikuy/telemetria; si aún no está publicado (404) usa /telemetry/ingest.
+ *
+ * Latido cada 15 s (< 60 s del WatchdogContinuidad).
  */
 
 #include <Arduino.h>
@@ -16,6 +27,7 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <WebSocketsClient.h>
+#include <time.h>
 #include "MAX30105.h"
 #include "heartRate.h"
 
@@ -37,6 +49,14 @@ constexpr int BATTERY_ADC_PIN = 0;
 constexpr uint8_t MPU6050_ADDR = 0x68;
 constexpr float FALL_THRESHOLD_G = 2.60f;
 constexpr unsigned long WATCHDOG_INTERVAL_MS = 15000UL; // Latido continuo (<60s Watchdog)
+constexpr unsigned long REINTENTO_CRITICO_MS = 3000UL;   // Reintento de caída / pánico pendientes
+
+// Ventana de confirmación de caída (misma política que deteccion_caida.py)
+constexpr unsigned long VENTANA_CAIDA_MS = 3000UL;
+constexpr unsigned long MUESTREO_CAIDA_MS = 100UL;
+constexpr float TOLERANCIA_REPOSO_G = 0.35f;
+constexpr int MUESTRAS_MINIMAS_REPOSO = 3;
+constexpr long IR_CONTACTO_MINIMO = 50000;
 
 // ======================= ESTADO GLOBAL =======================
 MAX30105 particleSensor;
@@ -44,26 +64,98 @@ WebSocketsClient webSocket;
 
 unsigned long lastTelemetryMs = 0;
 unsigned long lastButtonPressMs = 0;
-bool pendingPanicButton = false;
-bool pendingFallDetected = false;
+unsigned long ultimoReintentoMs = 0;
 float lastAccelG = 1.0f;
-int currentHeartRate = 78;
-float currentSpO2 = 98.0f;
+int currentHeartRate = 0;      // 0 = sin contacto con la piel
+bool sensorConContacto = false;
+uint32_t idArranque = 0;       // distingue lecturas entre reinicios
+uint32_t secuenciaLectura = 0;
 
-// Coordenadas de respaldo (cuando no hay GPS UART externo, usa última celda/GPS móvil)
+// Evento crítico pendiente: se conserva hasta que el backend responde 2xx.
+struct EventoCritico {
+  bool activo = false;
+  String lecturaId;
+  bool panico = false;
+  bool caida = false;
+  float picoG = 1.0f;
+};
+EventoCritico pendiente;
+
+// Coordenadas de respaldo configuradas: no hay módulo GPS, así que se informan como tales.
 double currentLat = -0.1807;
 double currentLon = -78.4678;
 
 // ======================= UTILIDADES HARDWARE =======================
-void triggerVibrationPattern(int pulses, int onMs, int offMs) {
+void triggerVibrationPattern(int pulses, int onMs, int offMs, int intensidad = 255) {
   for (int i = 0; i < pulses; i++) {
-    digitalWrite(VIBRATION_MOTOR_PIN, HIGH);
+    analogWrite(VIBRATION_MOTOR_PIN, intensidad);  // PWM 0-255: intensidad del motor
     delay(onMs);
-    digitalWrite(VIBRATION_MOTOR_PIN, LOW);
+    analogWrite(VIBRATION_MOTOR_PIN, 0);
     if (i < pulses - 1) {
       delay(offMs);
     }
   }
+}
+
+// ======================= GESTOS HÁPTICOS =======================
+// Misma tabla que PATRONES_POR_GESTO del backend: se distinguen por el tacto.
+struct PatronGesto {
+  const char* nombre;
+  int pulsos;
+  int encendidoMs;
+  int apagadoMs;
+  int intensidad;
+};
+
+const PatronGesto PATRONES_GESTO[] = {
+  {"toque_calma", 2, 220, 160, 170},  // dos pulsos suaves y cortos
+  {"abrazo", 1, 1200, 0, 200},        // un pulso largo y envolvente
+  {"beso", 3, 90, 90, 255},           // tres pulsos rápidos
+};
+
+int intensidadPara(const char* nombre) {
+  for (const PatronGesto& p : PATRONES_GESTO) {
+    if (strcmp(p.nombre, nombre) == 0) return p.intensidad;
+  }
+  return 200;
+}
+
+bool patronValido(int pulsos, int encendidoMs, int apagadoMs) {
+  return pulsos >= 1 && pulsos <= 10 && encendidoMs >= 50 && encendidoMs <= 2000 && apagadoMs >= 0 && apagadoMs <= 2000;
+}
+
+void enviarAcuseGesto(const char* solicitudId, bool entregado, const char* motivo) {
+  if (WiFi.status() != WL_CONNECTED || strlen(solicitudId) == 0) {
+    return;
+  }
+  HTTPClient http;
+  String url = String("http://") + BACKEND_HOST + ":" + String(BACKEND_PORT) + "/rikuy/gestos/" + solicitudId + "/acuse";
+  http.begin(url);
+  http.addHeader("Content-Type", "application/json");
+  StaticJsonDocument<128> doc;
+  doc["entregado"] = entregado;
+  doc["motivo"] = motivo;
+  String body;
+  serializeJson(doc, body);
+  int httpCode = http.POST(body);
+  Serial.printf("[RIKUY] Acuse gesto %s -> %d\n", solicitudId, httpCode);
+  http.end();
+}
+
+void ejecutarGestoHaptico(JsonObject payload) {
+  const char* solicitudId = payload["solicitud_id"] | "";
+  const char* patron = payload["patron"] | "";
+  int pulsos = payload["pulsos"] | 0;
+  int encendidoMs = payload["encendido_ms"] | 0;
+  int apagadoMs = payload["apagado_ms"] | 0;
+
+  if (!patronValido(pulsos, encendidoMs, apagadoMs)) {
+    enviarAcuseGesto(solicitudId, false, "patron fuera de rango");
+    return;
+  }
+  Serial.printf("[KAYRA] Gesto %s recibido -> %d pulsos de %d ms\n", patron, pulsos, encendidoMs);
+  triggerVibrationPattern(pulsos, encendidoMs, apagadoMs, intensidadPara(patron));
+  enviarAcuseGesto(solicitudId, true, "");  // sólo después de vibrar
 }
 
 void initMPU6050() {
@@ -107,66 +199,140 @@ int readBatteryPercent() {
 
 void readMAX30102Sample() {
   long irValue = particleSensor.getIR();
-  if (irValue > 50000) {
-    if (checkForBeat(irValue)) {
-      static long lastBeat = 0;
-      long delta = millis() - lastBeat;
-      lastBeat = millis();
-      float bpm = 60.0f / (delta / 1000.0f);
-      if (bpm > 42 && bpm < 185) {
-        currentHeartRate = (int)bpm;
-      }
+  sensorConContacto = irValue > IR_CONTACTO_MINIMO;
+  if (!sensorConContacto) {
+    currentHeartRate = 0;  // el backend lo traduce a "sensor sin contacto"
+    return;
+  }
+  if (checkForBeat(irValue)) {
+    static unsigned long lastBeat = 0;
+    unsigned long delta = millis() - lastBeat;
+    lastBeat = millis();
+    float bpm = 60.0f / (delta / 1000.0f);
+    if (bpm > 42 && bpm < 185) {
+      currentHeartRate = (int)bpm;
     }
-    currentSpO2 = 98.2f;
   }
 }
 
-// ======================= RED Y TELEMETRÍA =======================
-void sendTelemetryHttp() {
-  if (WiFi.status() != WL_CONNECTED) {
-    return;
+// Ventana de 3 s tras el impacto: reposo cercano a 1 g confirma; movimiento descarta.
+bool confirmarCaida(float picoInicial, float& pico) {
+  pico = picoInicial;
+  int enReposo = 0;
+  int conMovimiento = 0;
+  unsigned long inicio = millis();
+  while (millis() - inicio < VENTANA_CAIDA_MS) {
+    webSocket.loop();
+    delay(MUESTREO_CAIDA_MS);
+    float g = readMPU6050AccelMagnitudeG();
+    if (g > pico) pico = g;
+    if (fabsf(g - 1.0f) <= TOLERANCIA_REPOSO_G) {
+      enReposo++;
+    } else if (g < FALL_THRESHOLD_G) {
+      conMovimiento++;
+    }
   }
+  Serial.printf("[RIKUY] Ventana de caída: reposo=%d movimiento=%d pico=%.2fg\n", enReposo, conMovimiento, pico);
+  return conMovimiento == 0 && enReposo >= MUESTRAS_MINIMAS_REPOSO;
+}
 
+// ======================= RED Y TELEMETRÍA =======================
+String nuevaLecturaId() {
+  secuenciaLectura++;
+  return String(CARRIER_ID) + "-" + String(idArranque, HEX) + "-" + String(secuenciaLectura);
+}
+
+bool instanteUtc(char* destino, size_t tamano) {
+  struct tm ahora;
+  if (!getLocalTime(&ahora, 0)) {
+    return false;  // sin NTP todavía: el backend usará la hora de recepción
+  }
+  strftime(destino, tamano, "%Y-%m-%dT%H:%M:%SZ", &ahora);
+  return true;
+}
+
+int postJson(const char* ruta, const String& body) {
   HTTPClient http;
-  String url = String("http://") + BACKEND_HOST + ":" + String(BACKEND_PORT) + "/telemetry/ingest";
+  String url = String("http://") + BACKEND_HOST + ":" + String(BACKEND_PORT) + ruta;
   http.begin(url);
+  http.setTimeout(5000);
   http.addHeader("Content-Type", "application/json");
+  int httpCode = http.POST(body);
+  http.end();
+  return httpCode;
+}
 
-  StaticJsonDocument<384> doc;
+// Envía una lectura. Devuelve true sólo si el backend respondió 2xx.
+bool enviarTelemetria(const String& lecturaId, bool panico, bool caida, float accelG) {
+  if (WiFi.status() != WL_CONNECTED) {
+    return false;
+  }
+  StaticJsonDocument<512> doc;
   doc["carrier_id"] = CARRIER_ID;
+  doc["reading_id"] = lecturaId;
+  char instante[25];
+  if (instanteUtc(instante, sizeof(instante))) {
+    doc["recorded_at"] = instante;
+  }
   doc["heart_rate_bpm"] = currentHeartRate;
-  doc["spo2_percent"] = currentSpO2;
-  doc["accel_magnitude_g"] = lastAccelG;
-  doc["fall_detected"] = pendingFallDetected;
-  doc["panic_button_pressed"] = pendingPanicButton;
+  doc["spo2_percent"] = sensorConContacto ? 98.2f : 0.0f;  // algoritmo SpO₂ aún no validado
+  doc["spo2_validated"] = false;
   doc["battery_percent"] = readBatteryPercent();
   doc["latitude"] = currentLat;
   doc["longitude"] = currentLon;
-  doc["location_label"] = "Pulsera ESP32-C3 en ruta";
-  doc["steps_delta"] = 18;
+  doc["location_source"] = "respaldo_configurado";
+  doc["location_label"] = "Ubicación de respaldo configurada";
+  doc["accel_magnitude_g"] = accelG;
+  doc["fall_confirmed"] = caida;
+  doc["fall_detected"] = caida;  // compatibilidad con /telemetry/ingest
+  doc["panic_button_pressed"] = panico;
 
   String body;
   serializeJson(doc, body);
-  int httpCode = http.POST(body);
-  Serial.printf("[RIKUY HTTP] POST /telemetry/ingest -> %d\n", httpCode);
-  http.end();
+  int httpCode = postJson("/rikuy/telemetria", body);
+  if (httpCode == 404) {
+    httpCode = postJson("/telemetry/ingest", body);  // router /rikuy aún no publicado
+  }
+  Serial.printf("[RIKUY HTTP] lectura %s -> %d\n", lecturaId.c_str(), httpCode);
+  return httpCode >= 200 && httpCode < 300;
+}
 
-  pendingFallDetected = false;
-  pendingPanicButton = false;
+void intentarEventoCritico() {
+  if (!pendiente.activo) return;
+  ultimoReintentoMs = millis();
+  lastTelemetryMs = millis();  // un envío crítico también cuenta como latido
+  // El mismo reading_id en cada reintento: si el backend ya lo recibió, lo descarta.
+  if (enviarTelemetria(pendiente.lecturaId, pendiente.panico, pendiente.caida, pendiente.picoG)) {
+    pendiente = EventoCritico();
+  } else {
+    Serial.println("[RIKUY] Evento crítico pendiente: se reintentará.");
+  }
+}
+
+// Registra un evento crítico. Si ya había uno sin confirmar, se fusionan con un id nuevo.
+void registrarEventoCritico(bool panico, bool caida, float picoG) {
+  pendiente.panico = pendiente.panico || panico;
+  pendiente.caida = pendiente.caida || caida;
+  if (picoG > pendiente.picoG) pendiente.picoG = picoG;
+  pendiente.lecturaId = nuevaLecturaId();
+  pendiente.activo = true;
+  intentarEventoCritico();
 }
 
 void onWebSocketEvent(WStype_t type, uint8_t* payload, size_t length) {
   if (type == WStype_CONNECTED) {
     Serial.println("[KAYRA WS] Conectado al servidor en tiempo real.");
   } else if (type == WStype_TEXT) {
-    StaticJsonDocument<512> doc;
+    StaticJsonDocument<768> doc;
     DeserializationError err = deserializeJson(doc, payload, length);
     if (err) return;
 
     const char* eventType = doc["type"] | "";
-    if (strcmp(eventType, "affection_touch") == 0) {
+    if (strcmp(eventType, "rikuy.GestoHapticoSolicitado") == 0) {
+      ejecutarGestoHaptico(doc["payload"].as<JsonObject>());
+    } else if (strcmp(eventType, "affection_touch") == 0) {
       Serial.println("[KAYRA] Toque de cariño recibido 💚 -> Vibración suave");
-      triggerVibrationPattern(2, 220, 160);
+      triggerVibrationPattern(2, 220, 160, intensidadPara("toque_calma"));
     } else if (strcmp(eventType, "care_request_updated") == 0) {
       triggerVibrationPattern(1, 150, 0);
     }
@@ -178,7 +344,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(PANIC_BUTTON_PIN, INPUT_PULLUP);
   pinMode(VIBRATION_MOTOR_PIN, OUTPUT);
-  digitalWrite(VIBRATION_MOTOR_PIN, LOW);
+  analogWrite(VIBRATION_MOTOR_PIN, 0);
 
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
   initMPU6050();
@@ -197,6 +363,9 @@ void setup() {
     delay(250);
   }
 
+  idArranque = esp_random();
+  configTime(0, 0, "pool.ntp.org", "time.google.com");  // hora UTC para recorded_at
+
   if (WiFi.status() == WL_CONNECTED) {
     String wsPath = String("/ws/") + CARRIER_ID;
     webSocket.begin(BACKEND_HOST, BACKEND_PORT, wsPath);
@@ -212,29 +381,34 @@ void loop() {
   webSocket.loop();
   readMAX30102Sample();
 
-  // Lectura de caída MPU-6050
+  // Caída: impacto fuerte + ventana de confirmación de 3 s en la pulsera.
   float accelG = readMPU6050AccelMagnitudeG();
+  lastAccelG = accelG;
   if (accelG >= FALL_THRESHOLD_G) {
-    lastAccelG = accelG;
-    pendingFallDetected = true;
-    triggerVibrationPattern(3, 180, 120);
-    sendTelemetryHttp();
-    lastTelemetryMs = millis();
+    float pico = accelG;
+    if (confirmarCaida(accelG, pico)) {
+      triggerVibrationPattern(3, 180, 120);
+      registrarEventoCritico(false, true, pico);
+    } else {
+      Serial.println("[RIKUY] Impacto descartado: hubo movimiento después del golpe.");
+    }
   }
 
-  // Lectura botón físico con antirrebote
+  // Botón físico con antirrebote.
   if (digitalRead(PANIC_BUTTON_PIN) == LOW && millis() - lastButtonPressMs > 2000UL) {
     lastButtonPressMs = millis();
-    pendingPanicButton = true;
     triggerVibrationPattern(2, 250, 120);
-    sendTelemetryHttp();
-    lastTelemetryMs = millis();
+    registrarEventoCritico(true, false, lastAccelG);
   }
 
-  // Latido periódico Watchdog (< 60s)
-  if (millis() - lastTelemetryMs >= WATCHDOG_INTERVAL_MS) {
+  // Reintento de un evento crítico que no se pudo entregar.
+  if (pendiente.activo && millis() - ultimoReintentoMs >= REINTENTO_CRITICO_MS) {
+    intentarEventoCritico();
+  }
+
+  // Latido periódico para el WatchdogContinuidad (< 60 s).
+  if (!pendiente.activo && millis() - lastTelemetryMs >= WATCHDOG_INTERVAL_MS) {
     lastTelemetryMs = millis();
-    lastAccelG = accelG;
-    sendTelemetryHttp();
+    enviarTelemetria(nuevaLecturaId(), false, false, lastAccelG);
   }
 }
