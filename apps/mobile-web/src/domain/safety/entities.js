@@ -1,4 +1,4 @@
-import { crearCoordenadaGPS, crearTelemetriaBiometrica } from './valueObjects';
+import { crearCoordenadaGPS, crearNivelRiesgo, crearTelemetriaBiometrica, distanciaHaversineMetros } from './valueObjects';
 
 export class ModoSilencioso {
   constructor({ activo = true, nombre = 'Modo Silencioso' } = {}) { this.activo = Boolean(activo); this.nombre = nombre; }
@@ -24,7 +24,13 @@ export class Geocerca {
     this.nombre = nombre;
     this.centro = crearCoordenadaGPS(centro);
     this.radioMetros = radioMetros;
-    this.nivelRiesgo = nivelRiesgo;
+    this.nivelRiesgo = crearNivelRiesgo(nivelRiesgo);
+    Object.freeze(this);
+  }
+
+  /** Indica si una coordenada cae dentro del radio de la geocerca. */
+  contiene(coordenada) {
+    return distanciaHaversineMetros(this.centro, coordenada) <= this.radioMetros;
   }
 }
 
