@@ -1,27 +1,36 @@
-const calcularDistanciaHaversine = (latitud1, longitud1, latitud2, longitud2) => {
-  const radioTierraMetros = 6371000;
-  const aRad = (grados) => (grados * Math.PI) / 180;
-  const diferenciaLatitud = aRad(latitud2 - latitud1);
-  const diferenciaLongitud = aRad(longitud2 - longitud1);
-  const a = Math.sin(diferenciaLatitud / 2) ** 2
-    + Math.cos(aRad(latitud1)) * Math.cos(aRad(latitud2)) * Math.sin(diferenciaLongitud / 2) ** 2;
-  return 2 * radioTierraMetros * Math.asin(Math.min(1, Math.sqrt(a)));
+import { distanciaHaversineMetros, NIVEL_RIESGO } from './valueObjects';
+
+const PRIORIDAD = Object.freeze({ [NIVEL_RIESGO.PELIGROSA]: 3, [NIVEL_RIESGO.PRECAUCION]: 2, [NIVEL_RIESGO.SEGURA]: 1 });
+
+/**
+ * Servicio de dominio: elige la geocerca de mayor riesgo que contiene la coordenada.
+ * Una coordenada de respaldo no prueba dónde está la Portadora, así que el resultado no es confiable.
+ * @param {{latitud: number, longitud: number, esRespaldo?: boolean}} coordenada
+ * @param {Array<import('./entities').Geocerca>} geocercas
+ * @returns {Readonly<{nivel: string, geocerca: object|null, confiable: boolean}>}
+ */
+export const evaluarRiesgoEnGeocercas = (coordenada, geocercas = []) => {
+  if (!coordenada) return Object.freeze({ nivel: NIVEL_RIESGO.PRECAUCION, geocerca: null, confiable: false });
+  const coincidentes = geocercas.filter((geocerca) => geocerca.contiene(coordenada));
+  const elegida = coincidentes.reduce((mayor, actual) => (!mayor || PRIORIDAD[actual.nivelRiesgo] > PRIORIDAD[mayor.nivelRiesgo] ? actual : mayor), null);
+  return Object.freeze({
+    nivel: elegida ? elegida.nivelRiesgo : NIVEL_RIESGO.PRECAUCION,
+    geocerca: elegida,
+    confiable: !coordenada.esRespaldo,
+  });
 };
 
-/** Evalúa la posición de una Portadora contra sus Geocercas y conserva el DTO usado por la UI. */
+/**
+ * Versión con el DTO heredado del store (geofences en inglés). Se conserva para las
+ * pantallas que aún no migraron a evaluarRiesgoEnGeocercas.
+ */
 export function evaluarRiesgoGeocerca(latitud, longitud, geocercas = []) {
-  for (const geocerca of geocercas) {
-    const distancia = calcularDistanciaHaversine(latitud, longitud, geocerca.latitude, geocerca.longitude);
-    if (distancia <= geocerca.radius_meters && geocerca.risk_level === 'dangerous') {
-      return { risk: 'dangerous', zoneName: geocerca.name };
-    }
-  }
-  for (const geocerca of geocercas) {
-    const distancia = calcularDistanciaHaversine(latitud, longitud, geocerca.latitude, geocerca.longitude);
-    if (distancia <= geocerca.radius_meters && geocerca.risk_level === 'safe') {
-      return { risk: 'safe', zoneName: geocerca.name };
-    }
-  }
+  const punto = { latitud, longitud };
+  const dentro = (geocerca) => distanciaHaversineMetros(punto, { latitud: geocerca.latitude, longitud: geocerca.longitude }) <= geocerca.radius_meters;
+  const peligrosa = geocercas.find((geocerca) => geocerca.risk_level === 'dangerous' && dentro(geocerca));
+  if (peligrosa) return { risk: 'dangerous', zoneName: peligrosa.name };
+  const segura = geocercas.find((geocerca) => geocerca.risk_level === 'safe' && dentro(geocerca));
+  if (segura) return { risk: 'safe', zoneName: segura.name };
   return { risk: 'caution', zoneName: 'Sector en tránsito' };
 }
 
@@ -31,15 +40,3 @@ export class EvaluadorWatchdog {
     return Object.freeze({ ...resultado, evento: resultado.alerta ? 'AlertaWatchdogActivada' : null });
   }
 }
-
-/** ACL: traduce el protocolo del ESP32-C3/sensores a conceptos de dominio sin exponer hardware a la app. */
-export const adaptarLecturaHardware = (lectura) => ({
-  frecuenciaCardiaca: Number(lectura.heart_rate_bpm ?? lectura.pulso),
-  spo2: Number(lectura.spo2_percent ?? lectura.saturacion),
-  bateria: Number(lectura.battery_percent ?? lectura.bateria),
-  coordenadaGPS: {
-    latitud: Number(lectura.latitude ?? lectura.latitud),
-    longitud: Number(lectura.longitude ?? lectura.longitud),
-    etiqueta: lectura.location_label ?? lectura.etiqueta ?? '',
-  },
-});
