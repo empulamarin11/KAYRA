@@ -93,7 +93,7 @@ export const BotonPrincipalAcceso = ({ etiqueta, onPress, cargando = false, desh
 );
 
 /** Botón claro: entrada rápida (con detalle) y selector de rol (con seleccionado). */
-export const BotonSuave = ({ etiqueta, detalle, onPress, cargando = false, deshabilitado = false, seleccionado, style }) => (
+export const BotonSuave = ({ etiqueta, detalle, onPress, cargando = false, deshabilitado = false, seleccionado, color = FIGMA_ACCESO.acento, style }) => (
     <Pressable
         onPress={onPress}
         disabled={deshabilitado || cargando}
@@ -104,8 +104,8 @@ export const BotonSuave = ({ etiqueta, detalle, onPress, cargando = false, desha
     >
         {cargando ? <ActivityIndicator color={FIGMA_ACCESO.acento} /> : (
             <>
-                <Typography variant="bodyBold" color={FIGMA_ACCESO.acento} align="center">{etiqueta}</Typography>
-                {detalle ? <Typography variant="bodyBold" color={FIGMA_ACCESO.acento} align="center">{detalle}</Typography> : null}
+                <Typography variant="bodyBold" color={color} align="center">{etiqueta}</Typography>
+                {detalle ? <Typography variant="bodyBold" color={color} align="center">{detalle}</Typography> : null}
             </>
         )}
     </Pressable>

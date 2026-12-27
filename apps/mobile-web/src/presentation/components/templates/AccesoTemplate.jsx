@@ -15,19 +15,24 @@ const ONDAS = Array.from({ length: 16 }, (_, fila) => {
     return trazo;
 });
 
-/** Fondo de atmósfera de los marcos Figma 02 a 05: menta arriba a la izquierda, amarillo abajo a la derecha y ondas. */
-const FondoAtmosfera = () => (
+const COLORES_ACCESO = ['#ECFDF5', '#F8FAFC', '#FEF3C7'];
+
+/**
+ * Fondo de atmósfera de Figma: degradado en diagonal y ondas arriba a la derecha.
+ * @param {{id?: string, colores?: string[]}} props id: único por pantalla. colores: inicio, centro y fin. Por defecto, los de los marcos 02 a 05.
+ */
+export const FondoAtmosfera = ({ id = 'atmosferaAcceso', colores = COLORES_ACCESO }) => (
     <View style={[StyleSheet.absoluteFill, styles.sinToques]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
             <Defs>
-                <LinearGradient id="atmosferaAcceso" x1="0" y1="0" x2="1" y2="1">
-                    <Stop offset="0" stopColor="#ECFDF5" />
-                    <Stop offset="0.42" stopColor="#F8FAFC" />
-                    <Stop offset="0.85" stopColor="#FEF3C7" />
-                    <Stop offset="1" stopColor="#FEF3C7" />
+                <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+                    <Stop offset="0" stopColor={colores[0]} />
+                    <Stop offset="0.42" stopColor={colores[1]} />
+                    <Stop offset="0.85" stopColor={colores[2]} />
+                    <Stop offset="1" stopColor={colores[2]} />
                 </LinearGradient>
             </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill="url(#atmosferaAcceso)" />
+            <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`} />
         </Svg>
         <Svg width={120} height={116} viewBox="0 0 120 116" style={styles.ondas}>
             {ONDAS.map((trazo) => <Path key={trazo} d={trazo} fill="none" stroke="#405C53" strokeOpacity={0.13} strokeWidth={0.8} />)}
