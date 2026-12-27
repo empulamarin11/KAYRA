@@ -1,234 +1,378 @@
-import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { CheckCircle2, Cpu, Lock, Sparkles, UserCheck } from 'lucide-react-native';
-import { errorEdad, errorId, errorMac, errorNombre, errorTelefono, normalizarId, normalizarMac, normalizarTelefono, } from '../../../domain/identity/validacionesAcceso.js';
-import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
-import { kayraApi } from '../../../infrastructure/api/kayraApiClient.js';
+import { Check } from 'lucide-react-native';
+import { errorNombre } from '../../../domain/identity/validacionesAcceso.js';
+import { spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { BadgePill } from '../../components/atoms/BadgePill.jsx';
-import { Button } from '../../components/atoms/Button.jsx';
-import { CardSurface } from '../../components/atoms/CardSurface.jsx';
-import { InputField } from '../../components/atoms/InputField.jsx';
-import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
-import { ProgressBar } from '../../components/atoms/ProgressBar.jsx';
+import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
+import { BotonDegradado } from '../../components/atoms/BotonDegradado.jsx';
+import { InterruptorKayra } from '../../components/atoms/InterruptorKayra.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
-import { ConsentCheckboxRow } from '../../components/molecules/ConsentCheckboxRow.jsx';
+import { EncabezadoPasos } from '../../components/molecules/EncabezadoPasos.jsx';
+import { CapsulaIlustracion } from '../../components/organisms/CapsulaIlustracion.jsx';
+import { FondoAcceso } from '../../components/organisms/FondoAcceso.jsx';
 import { AuthOnboardingTemplate } from '../../components/templates/AuthOnboardingTemplate.jsx';
-const MensajeError = ({ children }) => (children
-    ? (<Typography variant="micro" color={colors.empathyCoral} accessibilityLiveRegion="polite">{children}</Typography>)
-    : null);
+
+/** Colores exactos de Figma (03 · 04 · 04B · 05). */
+const FIGMA = Object.freeze({
+  textoFuerte: '#163C36',
+  textoSuave: '#405C53',
+  verde: '#0F766E',
+  tarjeta: '#FFFCF5',
+  tarjetaCalida: '#FAF0DC',
+  campo: '#F2F7F6',
+  borde: 'rgba(15, 118, 110, 0.1)',
+  error: '#B4534B',
+});
+
+const ROLES = Object.freeze([
+  Object.freeze({ valor: 'caregiver', etiqueta: 'Familiar / Cuidador' }),
+  Object.freeze({ valor: 'carrier', etiqueta: 'Portador de pulsera' }),
+]);
+
+/** Tiempo que dura la prueba de vibración antes de mostrar 04B. */
+const DURACION_PRUEBA_MS = 1200;
+
+const Tarjeta = ({ children, calida = false, estilo }) => (
+  <View style={[styles.tarjeta, calida && styles.tarjetaCalida, estilo]}>{children}</View>
+);
+
+const Etiqueta = ({ children, estilo }) => (
+  <Typography variant="body" color={FIGMA.textoSuave} style={[styles.etiqueta, estilo]}>{children}</Typography>
+);
+
+const Campo = (props) => (
+  <TextInput placeholderTextColor={FIGMA.textoSuave} style={styles.campo} {...props} />
+);
+
+const Titulos = ({ titulo, subtitulo }) => (
+  <View style={styles.titulos}>
+    <Typography variant="display" color={FIGMA.textoFuerte} style={styles.titulo}>{titulo}</Typography>
+    <Typography variant="body" color={FIGMA.textoSuave} style={styles.subtitulo}>{subtitulo}</Typography>
+  </View>
+);
+
+/**
+ * Registro en 3 pasos según Figma:
+ *  - Paso 1 · 03 Perfil y respaldo: nombre, rol y código institucional opcional.
+ *  - Paso 2 · 04 Vincular pulsera → 04B Pulsera vinculada (prueba de vibración).
+ *  - Paso 3 · 05 Tu privacidad: interruptores de consentimiento LOPDP y regalo de +100 Puntos de Calma.
+ * Ningún permiso viene activado: la persona los enciende de forma expresa (LOPDP).
+ */
 export const RegisterFlowScreen = () => {
-    const router = useRouter();
-    const registerAccount = useKayraStore((s) => s.registerAccount);
-    const [step, setStep] = useState(1);
-    const [role, setRole] = useState('carrier');
-    const [fullName, setFullName] = useState('');
-    const [phone, setPhone] = useState('');
-    const [age, setAge] = useState('');
-    const [relationship, setRelationship] = useState('');
-    const [deviceMac, setDeviceMac] = useState('');
-    const [pairId, setPairId] = useState('');
-    // La LOPDP exige una decisión expresa: ningún permiso viene marcado.
-    const [shareLocation, setShareLocation] = useState(false);
-    const [shareBiometrics, setShareBiometrics] = useState(false);
-    const [errores, setErrores] = useState({});
-    const [ocupado, setOcupado] = useState(false);
-    const esPortadora = role === 'carrier';
-    const rolVinculado = esPortadora ? 'caregiver' : 'carrier';
-    const cambiar = (campo, asignar) => (valor) => {
-        setErrores((actuales) => ({ ...actuales, [campo]: null }));
-        asignar(valor);
-    };
-    const elegirRol = (nuevo) => {
-        setRole(nuevo);
-        setPairId('');
-        setErrores({});
-    };
-    const sinErrores = (encontrados) => {
-        setErrores(encontrados);
-        return Object.values(encontrados).every((mensaje) => !mensaje);
-    };
-    const continuarPaso1 = () => {
-        if (sinErrores({
-            nombre: errorNombre(fullName),
-            telefono: errorTelefono(phone),
-            edad: esPortadora ? errorEdad(age) : null,
-            relacion: !esPortadora && !relationship.trim() ? 'Escribe tu parentesco, por ejemplo: madre.' : null,
-        }))
-            setStep(2);
-    };
-    const continuarPaso2 = async () => {
-        const correcto = sinErrores({
-            mac: esPortadora ? errorMac(deviceMac) : null,
-            vinculo: errorId(pairId, rolVinculado),
-        });
-        if (!correcto)
-            return;
-        // Si el ID no existe, el servidor vincularía la cuenta con el perfil de demostración.
-        setOcupado(true);
-        try {
-            await kayraApi.demoLogin(normalizarId(pairId));
-        }
-        catch (fallo) {
-            if (/^HTTP 404/.test(String(fallo?.message))) {
-                setErrores({ vinculo: 'No existe ninguna cuenta con ese ID.' });
-                return;
-            }
-            // Sin conexión se puede continuar: la cuenta se crea en modo local.
-        }
-        finally {
-            setOcupado(false);
-        }
-        setStep(3);
-    };
-    const handleFinish = async () => {
-        setOcupado(true);
-        const created = await registerAccount({
-            full_name: fullName.trim(),
-            role,
-            phone_number: normalizarTelefono(phone),
-            ...(esPortadora
-                ? { age: Number(age), device_mac: normalizarMac(deviceMac) }
-                : { relationship: relationship.trim() }),
-            pair_with_id: normalizarId(pairId),
-            share_realtime_location: shareLocation,
-            share_biometrics_and_kawsay: shareBiometrics,
-        });
-        setOcupado(false);
-        router.replace(created.role === 'carrier' ? '/(carrier)' : '/(caregiver)');
-    };
-    return (<AuthOnboardingTemplate>
-      <View style={styles.top}>
-        <KayraLogo size={56}/>
-        <BadgePill label={`Registro · Paso ${step} de 3`} tone="teal"/>
-        <ProgressBar current={step} goal={3} fillColor={colors.primaryTeal} height={8}/>
-      </View>
+  const router = useRouter();
+  const registerAccount = useKayraStore((s) => s.registerAccount);
+  const { width } = useWindowDimensions();
 
-      {step === 1 ? (<CardSurface radius="feature" padding={spacing.lg} style={styles.stepCard}>
-          <View style={styles.stepTitle}>
-            <UserCheck size={20} color={colors.primaryTeal}/>
-            <Typography variant="h2" color={colors.nightSlate}>
-              1. Tus datos y elección de rol
+  const [paso, setPaso] = useState(1);
+  const [nombre, setNombre] = useState('');
+  const [rol, setRol] = useState('caregiver');
+  const [codigo, setCodigo] = useState('');
+  const [errorNombreTexto, setErrorNombreTexto] = useState(null);
+  const [estadoPulsera, setEstadoPulsera] = useState('detectada'); // detectada | probando | vinculada
+  const [compartirUbicacion, setCompartirUbicacion] = useState(false);
+  const [alertasRutina, setAlertasRutina] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const temporizador = useRef(null);
+
+  useEffect(() => () => clearTimeout(temporizador.current), []);
+
+  const anchoIlustracion = Math.min(width - spacing.lg * 2, 520) - 36;
+  const rolElegido = ROLES.find((opcion) => opcion.valor === rol)?.etiqueta;
+
+  const volver = () => {
+    if (paso === 1) router.replace('/');
+    else setPaso(paso - 1);
+  };
+
+  const continuarPaso1 = () => {
+    const mensaje = errorNombre(nombre);
+    setErrorNombreTexto(mensaje);
+    if (!mensaje) setPaso(2);
+  };
+
+  const probarVibracion = () => {
+    setEstadoPulsera('probando');
+    clearTimeout(temporizador.current);
+    temporizador.current = setTimeout(() => setEstadoPulsera('vinculada'), DURACION_PRUEBA_MS);
+  };
+
+  const activarProteccion = async () => {
+    setOcupado(true);
+    const creada = await registerAccount({
+      full_name: nombre.trim(),
+      role: rol,
+      share_realtime_location: compartirUbicacion,
+      share_biometrics_and_kawsay: alertasRutina,
+    });
+    setOcupado(false);
+    router.replace(creada.role === 'carrier' ? '/(carrier)' : '/(caregiver)');
+  };
+
+  const vinculada = estadoPulsera === 'vinculada';
+
+  return (
+    <AuthOnboardingTemplate fondo={<FondoAcceso />} centrado={false}>
+      <EncabezadoPasos paso={paso} onVolver={volver} />
+
+      {paso === 1 ? (
+        <>
+          <Titulos titulo={'Crea tu perfil\nfamiliar'} subtitulo="Elige cómo quieres participar en tu círculo." />
+          <Tarjeta>
+            <Etiqueta>Nombre completo</Etiqueta>
+            <Campo
+              value={nombre}
+              onChangeText={(texto) => { setErrorNombreTexto(null); setNombre(texto); }}
+              placeholder="Ej. Sofía Andrade"
+              autoCapitalize="words"
+              maxLength={60}
+              accessibilityLabel="Nombre completo"
+            />
+            {errorNombreTexto ? (
+              <Typography variant="caption" color={FIGMA.error} accessibilityLiveRegion="polite">{errorNombreTexto}</Typography>
+            ) : null}
+            <Etiqueta estilo={styles.separado}>Rol en el círculo</Etiqueta>
+            <View style={styles.filaRoles}>
+              {ROLES.map((opcion) => (
+                <BotonClaro
+                  key={opcion.valor}
+                  etiqueta={opcion.etiqueta}
+                  activo={rol === opcion.valor}
+                  onPress={() => setRol(opcion.valor)}
+                  estilo={styles.botonRol}
+                >
+                  <Typography variant="bodyBold" color={FIGMA.verde} align="center" style={styles.textoBoton}>{opcion.etiqueta}</Typography>
+                </BotonClaro>
+              ))}
+            </View>
+            <Typography variant="micro" color={FIGMA.textoSuave} style={styles.rolElegido}>{`Rol elegido: ${rolElegido}`}</Typography>
+          </Tarjeta>
+
+          <Tarjeta calida>
+            <Typography variant="body" color={FIGMA.textoSuave} style={styles.preguntaCodigo}>¿Tienes código institucional?</Typography>
+            <Typography variant="body" color={FIGMA.textoSuave} style={styles.detalleCodigo}>Colegio, clínica o municipio · Acceso gratuito</Typography>
+            <Etiqueta estilo={styles.separado}>Código opcional</Etiqueta>
+            <Campo
+              value={codigo}
+              onChangeText={(texto) => setCodigo(texto.toUpperCase())}
+              placeholder="Ej. KAYRA-2026"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={20}
+              accessibilityLabel="Código institucional opcional"
+            />
+          </Tarjeta>
+
+          <View style={styles.espaciador} />
+          <BotonDegradado etiqueta="Vincular pulsera" idDegradado="degradadoPaso1" onPress={continuarPaso1} />
+        </>
+      ) : null}
+
+      {paso === 2 ? (
+        <>
+          <Titulos titulo={'Conecta tu\ncápsula KAYRA'} subtitulo="Acerca la pulsera para completar la vinculación." />
+          <Tarjeta estilo={styles.tarjetaCapsula}>
+            <CapsulaIlustracion ancho={anchoIlustracion} vibrando={estadoPulsera === 'probando'} />
+            <Typography variant="body" color={FIGMA.verde} style={styles.estadoPulsera}>
+              {vinculada ? '●  Pulsera vinculada' : '●  Pulsera detectada'}
             </Typography>
-          </View>
-
-          <View style={styles.roleRow}>
-            <Button label="Llevo la pulsera" variant={esPortadora ? 'primary' : 'outline'} onPress={() => elegirRol('carrier')} style={styles.flexButton}/>
-            <Button label="Soy familiar" variant={esPortadora ? 'outline' : 'primary'} onPress={() => elegirRol('caregiver')} style={styles.flexButton}/>
-          </View>
-
-          <View style={styles.field}>
-            <InputField label="Nombre completo" accessibilityLabel="Nombre completo" value={fullName} onChangeText={cambiar('nombre', setFullName)} autoCapitalize="words" maxLength={60}/>
-            <MensajeError>{errores.nombre}</MensajeError>
-          </View>
-          <View style={styles.field}>
-            <InputField label="Teléfono (para el respaldo por SMS)" accessibilityLabel="Teléfono" placeholder="Ej. 0991234567" value={phone} onChangeText={cambiar('telefono', setPhone)} keyboardType="phone-pad" maxLength={24}/>
-            <MensajeError>{errores.telefono}</MensajeError>
-          </View>
-          {esPortadora ? (<View style={styles.field}>
-              <InputField label="Edad" accessibilityLabel="Edad" value={age} onChangeText={cambiar('edad', setAge)} keyboardType="number-pad" maxLength={3}/>
-              <MensajeError>{errores.edad}</MensajeError>
-            </View>) : (<View style={styles.field}>
-              <InputField label="Parentesco" accessibilityLabel="Parentesco" placeholder="Ej. Madre, tío, hermana" value={relationship} onChangeText={cambiar('relacion', setRelationship)} maxLength={40}/>
-              <MensajeError>{errores.relacion}</MensajeError>
-            </View>)}
-
-          <Button label="Continuar" onPress={continuarPaso1}/>
-        </CardSurface>) : null}
-
-      {step === 2 ? (<CardSurface radius="feature" padding={spacing.lg} style={styles.stepCard}>
-          <View style={styles.stepTitle}>
-            <Cpu size={20} color={colors.primaryTeal}/>
-            <Typography variant="h2" color={colors.nightSlate}>
-              {esPortadora ? '2. Tu pulsera y tu familiar' : '2. A quién vas a acompañar'}
+            <Typography variant="body" color={FIGMA.textoSuave} style={vinculada ? styles.notaPequena : styles.nota}>
+              La pulsera usa poca batería.
             </Typography>
-          </View>
+          </Tarjeta>
 
-          <Typography variant="caption" color={colors.mutedText}>
-            Al terminar recibirás tu propio ID ({esPortadora ? 'RKY-0000' : 'FAM-0000'}). Guárdalo: lo usarás para entrar.
-          </Typography>
-
-          {esPortadora ? (<View style={styles.field}>
-              <InputField label="Código MAC de la pulsera" accessibilityLabel="Código MAC de la pulsera" placeholder="C3:9A:4B:74:29:01" value={deviceMac} onChangeText={cambiar('mac', setDeviceMac)} autoCapitalize="characters" autoCorrect={false} maxLength={17}/>
-              <MensajeError>{errores.mac}</MensajeError>
-            </View>) : null}
-          <View style={styles.field}>
-            <InputField label={esPortadora ? 'ID de tu familiar de confianza' : 'ID de la persona que lleva la pulsera'} accessibilityLabel="ID para vincular" placeholder={esPortadora ? 'FAM-0000' : 'RKY-0000'} helperText={`Para la demostración usa ${esPortadora ? 'FAM-3018 (Mamá Elena)' : 'RKY-7429 (Camila)'}.`} value={pairId} onChangeText={cambiar('vinculo', setPairId)} autoCapitalize="characters" autoCorrect={false} maxLength={8}/>
-            <MensajeError>{errores.vinculo}</MensajeError>
-          </View>
-
-          <View style={styles.navRow}>
-            <Button label="Atrás" variant="outline" onPress={() => setStep(1)} style={{ flex: 1 }}/>
-            <Button label="Continuar" loading={ocupado} onPress={continuarPaso2} style={{ flex: 1 }}/>
-          </View>
-        </CardSurface>) : null}
-
-      {step === 3 ? (<CardSurface radius="feature" padding={spacing.lg} style={styles.stepCard}>
-          <View style={styles.stepTitle}>
-            <Lock size={20} color={colors.primaryTeal}/>
-            <Typography variant="h2" color={colors.nightSlate}>
-              3. Tú decides qué compartes
-            </Typography>
-          </View>
-
-          <Typography variant="caption" color={colors.mutedText}>
-            Bajo la Ley Orgánica de Protección de Datos Personales de Ecuador, ningún permiso viene activado. Puedes cambiarlos cuando quieras en Mi ID.
-          </Typography>
-
-          <ConsentCheckboxRow title="Ubicación en ruta y geocercas" description="Solo compartida con tu familiar vinculado y en emergencias." value={shareLocation} onChange={setShareLocation}/>
-          <ConsentCheckboxRow title="Pulso y línea base KAWSAY (7 días)" description="Análisis conductual preventivo sin diagnóstico médico invasivo." value={shareBiometrics} onChange={setShareBiometrics}/>
-
-          <CardSurface tone="amber" radius="miniCard" padding={spacing.md}>
-            <View style={styles.giftRow}>
-              <Sparkles size={18} color="#B45309"/>
-              <Typography variant="bodyBold" color="#92400E" style={{ flex: 1 }}>
-                Regalo de bienvenida: +100 Puntos de Calma iniciales ✨
+          <BotonClaro
+            etiqueta={vinculada ? 'Cápsula vinculada y vibrando' : 'Probar vibración'}
+            onPress={vinculada ? undefined : probarVibracion}
+            deshabilitado={estadoPulsera === 'probando'}
+          >
+            <View style={styles.filaCentrada}>
+              {vinculada ? <Check size={18} color={FIGMA.verde} strokeWidth={2.6} /> : null}
+              <Typography variant="bodyBold" color={FIGMA.verde} style={styles.textoBoton}>
+                {vinculada ? 'Cápsula vinculada y vibrando' : estadoPulsera === 'probando' ? 'Vibrando…' : 'Probar vibración'}
               </Typography>
             </View>
-          </CardSurface>
+          </BotonClaro>
+          <Typography variant="body" color={FIGMA.verde} align="center" style={styles.textoBoton}>
+            {vinculada ? '¡Vibración confirmada!' : 'Prueba de conexión'}
+          </Typography>
 
-          <View style={styles.navRow}>
-            <Button label="Atrás" variant="outline" onPress={() => setStep(2)} style={{ flex: 1 }}/>
-            <Button label="Activar mi cuenta" variant="emerald" loading={ocupado} icon={<CheckCircle2 size={18} color={colors.white}/>} onPress={handleFinish} style={{ flex: 1 }}/>
-          </View>
-        </CardSurface>) : null}
+          <View style={styles.espaciador} />
+          <BotonDegradado
+            etiqueta={vinculada ? 'Siguiente' : 'Continuar a privacidad'}
+            conFlecha
+            idDegradado="degradadoPaso2"
+            onPress={() => setPaso(3)}
+          />
+        </>
+      ) : null}
 
-      <Button label="Cancelar" variant="ghost" onPress={() => router.replace('/')}/>
-    </AuthOnboardingTemplate>);
+      {paso === 3 ? (
+        <>
+          <Titulos titulo="Cuidar sin vigilar" subtitulo="Tú decides qué comparte KAYRA con tu círculo." />
+          <Tarjeta estilo={styles.tarjetaPermisos}>
+            <View style={styles.filaPermiso}>
+              <Typography variant="body" color={FIGMA.textoSuave} style={styles.textoPermiso}>Compartir ubicación en alertas</Typography>
+              <InterruptorKayra valor={compartirUbicacion} onCambio={setCompartirUbicacion} etiqueta="Compartir ubicación en alertas" />
+            </View>
+            <View style={styles.filaPermiso}>
+              <Typography variant="body" color={FIGMA.textoSuave} style={styles.textoPermiso}>Alertas preventivas de rutina</Typography>
+              <InterruptorKayra valor={alertasRutina} onCambio={setAlertasRutina} etiqueta="Alertas preventivas de rutina" />
+            </View>
+            <View style={styles.filaPermiso}>
+              <Typography variant="body" color={FIGMA.textoSuave} style={styles.textoPermiso}>Control revocable en cualquier momento</Typography>
+              <InterruptorKayra valor bloqueado etiqueta="Control revocable en cualquier momento, siempre activo" />
+            </View>
+          </Tarjeta>
+
+          <Tarjeta calida>
+            <Typography variant="micro" color={FIGMA.textoSuave} style={styles.regaloEtiqueta}>✦  REGALO DE INICIO</Typography>
+            <Typography variant="h1" color={FIGMA.textoFuerte} style={styles.regaloTitulo}>+100 Puntos de Calma</Typography>
+            <Typography variant="body" color={FIGMA.textoSuave} style={styles.textoBoton}>Insignia Primer Paso incluida</Typography>
+          </Tarjeta>
+
+          <View style={styles.espaciador} />
+          <BotonDegradado
+            etiqueta="Activar protección y entrar"
+            conFlecha
+            idDegradado="degradadoPaso3"
+            cargando={ocupado}
+            onPress={activarProteccion}
+          />
+        </>
+      ) : null}
+    </AuthOnboardingTemplate>
+  );
 };
+
+const sombraTarjeta = {
+  shadowColor: '#0F766E',
+  shadowOpacity: 0.08,
+  shadowRadius: 16,
+  shadowOffset: { width: 0, height: 12 },
+  elevation: 3,
+};
+
 const styles = StyleSheet.create({
-    top: {
-        alignItems: 'center',
-        gap: spacing.sm,
-    },
-    stepCard: {
-        gap: spacing.md,
-    },
-    stepTitle: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.sm,
-    },
-    roleRow: {
-        flexDirection: 'row',
-        gap: spacing.sm,
-        flexWrap: 'wrap',
-    },
-    flexButton: {
-        flexGrow: 1,
-        flexBasis: 140,
-    },
-    field: {
-        gap: 4,
-    },
-    navRow: {
-        flexDirection: 'row',
-        gap: spacing.sm,
-    },
-    giftRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.sm,
-    },
+  titulos: {
+    gap: 10,
+    paddingHorizontal: spacing.xs,
+  },
+  titulo: {
+    fontSize: 32,
+    lineHeight: 36,
+    fontWeight: '700',
+  },
+  subtitulo: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  tarjeta: {
+    backgroundColor: FIGMA.tarjeta,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 17,
+    gap: 6,
+    ...sombraTarjeta,
+  },
+  tarjetaCalida: {
+    backgroundColor: FIGMA.tarjetaCalida,
+  },
+  etiqueta: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  separado: {
+    marginTop: 8,
+  },
+  campo: {
+    height: 52,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: FIGMA.borde,
+    backgroundColor: FIGMA.campo,
+    paddingHorizontal: 13,
+    fontSize: 16,
+    fontWeight: '600',
+    color: FIGMA.textoFuerte,
+  },
+  filaRoles: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  botonRol: {
+    flex: 1,
+    paddingHorizontal: 4,
+  },
+  textoBoton: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  rolElegido: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  preguntaCodigo: {
+    fontSize: 17,
+    lineHeight: 20,
+  },
+  detalleCodigo: {
+    fontSize: 15,
+    lineHeight: 18,
+  },
+  tarjetaCapsula: {
+    gap: 10,
+    paddingTop: 16,
+    paddingBottom: 24,
+  },
+  estadoPulsera: {
+    fontSize: 16,
+    lineHeight: 20,
+    marginTop: 4,
+  },
+  nota: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  notaPequena: {
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  filaCentrada: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tarjetaPermisos: {
+    paddingVertical: 16,
+    gap: 16,
+  },
+  filaPermiso: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  textoPermiso: {
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  regaloEtiqueta: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '600',
+  },
+  regaloTitulo: {
+    fontSize: 24,
+    lineHeight: 27,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  espaciador: {
+    flexGrow: 1,
+    minHeight: spacing.md,
+  },
 });
