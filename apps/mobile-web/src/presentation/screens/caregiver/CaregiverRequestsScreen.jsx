@@ -6,7 +6,7 @@ import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js'
 import { spacing } from '../../../infrastructure/theme/tokens.js';
 import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
-import { FIGMA_ACCESO, TarjetaAcceso } from '../../components/molecules/AccesoUI.jsx';
+import { BotonSuave, FIGMA_ACCESO, TarjetaAcceso } from '../../components/molecules/AccesoUI.jsx';
 import { ActiveRequestCard } from '../../components/organisms/ActiveRequestCard.jsx';
 import { FondoAtmosfera } from '../../components/templates/AccesoTemplate.jsx';
 
@@ -107,6 +107,8 @@ export const CaregiverRequestsScreen = () => {
                     </View>
                 ))}
             </TarjetaAcceso>
+
+            <BotonSuave etiqueta="Abrir Círculo de cuidado" color={FIGMA_ACCESO.textoFuerte} onPress={() => router.push('/(caregiver)/circle')} />
         </View>
     );
 };
