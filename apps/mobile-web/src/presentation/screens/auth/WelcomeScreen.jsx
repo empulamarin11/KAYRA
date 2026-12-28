@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useRouter } from 'expo-router';
@@ -7,6 +7,13 @@ import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { WelcomeCarousel } from '../../components/organisms/WelcomeCarousel.jsx';
 import { AuthOnboardingTemplate } from '../../components/templates/AuthOnboardingTemplate.jsx';
+
+/**
+ * Espera antes de volver a medir los textos. En Android, la primera pantalla que abre la app
+ * se mide antes de que las fuentes Inter y Plus Jakarta estén listas para el medidor de textos,
+ * y se corta la última palabra. Volver a montar el contenido un instante después lo corrige.
+ */
+const ESPERA_REMEDICION_MS = 250;
 
 /** Colores exactos de Figma (01 · Bienvenida KAYRA). */
 const FIGMA = Object.freeze({
@@ -50,9 +57,16 @@ const BotonSecundario = ({ etiqueta, onPress }) => (
  */
 export const WelcomeScreen = () => {
   const router = useRouter();
+  const [medicion, setMedicion] = useState(0);
+
+  useEffect(() => {
+    const temporizador = setTimeout(() => setMedicion(1), ESPERA_REMEDICION_MS);
+    return () => clearTimeout(temporizador);
+  }, []);
+
   return (
     <AuthOnboardingTemplate fondo={FONDO_AMANECER} centrado={false}>
-      <View style={styles.encabezado}>
+      <View key={`encabezado-${medicion}`} style={styles.encabezado}>
         <View style={styles.marca}>
           <View style={styles.haloExterior}>
             <View style={styles.haloInterior}>
@@ -67,9 +81,9 @@ export const WelcomeScreen = () => {
         <Typography variant="display" color={FIGMA.textoFuerte} style={styles.titulo}>Bienvenida</Typography>
       </View>
 
-      <WelcomeCarousel />
+      <WelcomeCarousel key={`carrusel-${medicion}`} />
 
-      <View style={styles.acciones}>
+      <View key={`acciones-${medicion}`} style={styles.acciones}>
         <BotonPrincipal etiqueta="Comenzar ahora" onPress={() => router.push('/(auth)/register')} />
         <BotonSecundario etiqueta="Ya tengo cuenta · Iniciar sesión" onPress={() => router.push('/(auth)/login')} />
       </View>
