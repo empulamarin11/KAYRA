@@ -87,6 +87,24 @@ export const geocercaDesdeSnapshot = (zona) => new Geocerca({
   nivelRiesgo: RIESGO_DESDE_SNAPSHOT[zona.risk_level] ?? NIVEL_RIESGO.PRECAUCION,
 });
 
+// ======================================================== ACL · salida a /rikuy
+/** Traduce una LecturaCapsula del dominio al JSON que envía el firmware ESP32-C3. */
+export const lecturaARikuy = (lectura) => ({
+  carrier_id: lectura.portadoraId,
+  reading_id: lectura.lecturaId,
+  recorded_at: lectura.registradaEn,
+  heart_rate_bpm: lectura.frecuenciaCardiaca ?? null,
+  spo2_percent: lectura.spo2 ?? null,
+  spo2_validated: false,
+  battery_percent: lectura.bateria ?? null,
+  latitude: lectura.coordenada?.latitud ?? null,
+  longitude: lectura.coordenada?.longitud ?? null,
+  location_source: lectura.coordenada?.origen ?? ORIGEN_UBICACION.DESCONOCIDO,
+  accel_magnitude_g: lectura.aceleracionG ?? null,
+  fall_confirmed: Boolean(lectura.caidaConfirmada),
+  panic_button_pressed: Boolean(lectura.panico),
+});
+
 // ============================================================== adaptador
 const esNoEncontrado = (error) => /^HTTP 404/.test(String(error?.message ?? ''));
 const esErrorDeRed = (error) => error?.name === 'AbortError' || !/^HTTP \d{3}/.test(String(error?.message ?? ''));
@@ -120,5 +138,16 @@ export class RikuyApiAdapter extends RikuyRepositoryPort {
     }
     // Sin geocercas configuradas en /rikuy todavía: se muestran las del snapshot demo.
     return (this.obtenerSnapshotRespaldo()?.geofences || []).map(geocercaDesdeSnapshot);
+  }
+
+  async registrarLectura(lectura) {
+    try {
+      await this.apiClient.request('/rikuy/telemetria', { method: 'POST', body: JSON.stringify(lecturaARikuy(lectura)) });
+      return Object.freeze({ enviado: true, lecturaId: lectura.lecturaId });
+    } catch (error) {
+      // Sin /rikuy publicado o sin red: la demo local sigue funcionando sin backend.
+      if (esNoEncontrado(error) || esErrorDeRed(error)) return Object.freeze({ enviado: false, lecturaId: lectura.lecturaId });
+      throw error;
+    }
   }
 }

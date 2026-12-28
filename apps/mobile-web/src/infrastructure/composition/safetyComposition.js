@@ -4,6 +4,7 @@
  */
 
 import { ConsultarRutaSegura } from '../../application/safety/consultarRutaSegura';
+import { SimularEventoCapsula } from '../../application/safety/simularEventoCapsula';
 import { RikuyApiAdapter } from '../api/RikuyApiAdapter';
 import { useKayraStore } from '../storage/useKayraStore.js';
 
@@ -18,6 +19,7 @@ export const crearComposicionSafety = (dependencias = {}) => {
   });
   return Object.freeze({
     consultarRutaSegura: new ConsultarRutaSegura({ repositorioRikuy }),
+    simularEventoCapsula: new SimularEventoCapsula({ repositorioRikuy }),
   });
 };
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 import { AlertOctagon, PhoneCall, ShieldCheck } from 'lucide-react-native';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
@@ -6,45 +6,50 @@ import { BadgePill } from '../atoms/BadgePill.jsx';
 import { Button } from '../atoms/Button.jsx';
 import { CardSurface } from '../atoms/CardSurface.jsx';
 import { Typography } from '../atoms/Typography.jsx';
+/**
+ * Cuenta regresiva tras una posible caída. Se mide con la hora de fin, no sumando ticks, para
+ * que no se atrase si el teléfono suspende la app ni se reinicie si la pantalla se redibuja.
+ */
 export const EmergencyCountdownModal = ({ visible, initialSeconds = 25, locationLabel, onCancelSafe, onEscalateEcu911, }) => {
     const [seconds, setSeconds] = useState(initialSeconds);
+    const escalateRef = useRef(onEscalateEcu911);
     useEffect(() => {
-        if (!visible) {
-            setSeconds(initialSeconds);
-            return;
-        }
+        escalateRef.current = onEscalateEcu911;
+    }, [onEscalateEcu911]);
+    useEffect(() => {
+        if (!visible)
+            return undefined;
         setSeconds(initialSeconds);
+        const endsAt = Date.now() + initialSeconds * 1000;
         const timer = setInterval(() => {
-            setSeconds((prev) => {
-                if (prev <= 1) {
-                    clearInterval(timer);
-                    onEscalateEcu911();
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
+            const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+            setSeconds(left);
+            if (left === 0) {
+                clearInterval(timer);
+                escalateRef.current();
+            }
+        }, 250);
         return () => clearInterval(timer);
-    }, [visible, initialSeconds, onEscalateEcu911]);
-    return (<Modal visible={visible} transparent animationType="fade">
+    }, [visible, initialSeconds]);
+    return (<Modal visible={visible} transparent animationType="fade" onRequestClose={onCancelSafe}>
       <View style={styles.backdrop}>
         <CardSurface tone="coral" radius="feature" padding={spacing.xl} style={styles.modalCard}>
           <View style={styles.center}>
             <View style={styles.iconCircle}>
               <AlertOctagon size={34} color={colors.white}/>
             </View>
-            <BadgePill label="Sensor MPU-6050 · 3.2G" tone="coral"/>
+            <BadgePill label="Alerta de la pulsera" tone="coral" style={{ alignSelf: 'center' }}/>
             <Typography variant="h1" color={colors.nightSlate} align="center">
               ¿Tuviste una caída?
             </Typography>
             <Typography variant="body" color={colors.mutedText} align="center">
-              Ubicación detectada: {locationLabel}
+              Última ubicación: {locationLabel}
             </Typography>
-            <Typography variant="display" color={colors.empathyCoral} align="center">
+            <Typography variant="display" color={colors.empathyCoral} align="center" accessibilityLabel={`Quedan ${seconds} segundos`}>
               {seconds}s
             </Typography>
             <Typography variant="caption" color={colors.mutedText} align="center">
-              Si no cancelas antes de 0s, enviaremos alerta automática a Mamá Elena y ECU 911.
+              Si no respondes, al llegar a 0 abriremos la llamada a ECU 911.
             </Typography>
           </View>
 

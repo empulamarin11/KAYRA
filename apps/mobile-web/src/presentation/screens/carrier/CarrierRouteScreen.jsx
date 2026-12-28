@@ -1,88 +1,164 @@
-import React from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Calculator, Radio, ShieldCheck } from 'lucide-react-native';
-import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useRouter } from 'expo-router';
+import { MapPin, WifiOff } from 'lucide-react-native';
+import { colors } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { BadgePill } from '../../components/atoms/BadgePill.jsx';
-import { Button } from '../../components/atoms/Button.jsx';
-import { CardSurface } from '../../components/atoms/CardSurface.jsx';
-import { IconWrapper } from '../../components/atoms/IconWrapper.jsx';
+import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
-import { InteractiveGeoMap } from '../../components/organisms/InteractiveGeoMap.jsx';
+import { RutaSeguraMap } from '../../components/organisms/RutaSeguraMap.jsx';
+import { useRutaSegura } from '../../hooks/useRutaSegura.js';
+
+/** Colores y medidas del Figma A2 · Mi ruta segura (nodo 1:1807). */
+const FIGMA = Object.freeze({
+  textoFuerte: '#163C36',
+  identidad: '#E7F7EF',
+  pildoraRol: '#E6F2EE',
+  botonSuave: '#E5F2ED',
+  degradadoInicio: '#0F766E',
+  degradadoFin: '#115E59',
+  ambarFondo: '#FEF3C7',
+  ambarTexto: '#92400E',
+});
+
+/**
+ * Pantalla A2 · Mi ruta segura (Portadora). Integrante 2.
+ * Los datos vienen de useRutaSegura → ConsultarRutaSegura → cliente API de Rikuy.
+ * Del store solo usa acciones ya existentes: pedir acompañamiento, Modo Silencioso y cambiar de rol.
+ */
 export const CarrierRouteScreen = () => {
-    const { width } = useWindowDimensions();
-    const format = getViewportFormat(width);
-    const isWide = format !== '9:16';
-    const snapshot = useKayraStore((s) => s.snapshot);
-    const setStealthVisible = useKayraStore((s) => s.setStealthModeVisible);
-    return (<View style={[styles.root, isWide && styles.rootWide]}>
-      <View style={[styles.mapCol, isWide && { flex: 1.3 }]}>
-        <InteractiveGeoMap telemetry={snapshot.telemetry} geofences={snapshot.geofences} watchdogStatus={snapshot.watchdog.status} carrierName={snapshot.carrier.full_name}/>
+  const router = useRouter();
+  const { ruta, error } = useRutaSegura();
+  const nombrePortadora = useKayraStore((s) => s.snapshot?.carrier?.full_name || 'Camila');
+  const nombreCuidadora = useKayraStore((s) => s.snapshot?.caregiver?.full_name || 'mamá');
+  const sendCareRequest = useKayraStore((s) => s.sendCareRequest);
+  const setStealthVisible = useKayraStore((s) => s.setStealthModeVisible);
+  const switchRoleView = useKayraStore((s) => s.switchRoleView);
+  const [avisoEnviado, setAvisoEnviado] = useState(false);
+  const sinSenal = Boolean(ruta?.continuidad?.sinSenal);
+
+  const avisarCuidadora = async () => {
+    await sendCareRequest('accompany_route');
+    setAvisoEnviado(true);
+  };
+
+  const cambiarRol = async () => {
+    await switchRoleView('caregiver');
+    router.replace('/(caregiver)');
+  };
+
+  return (
+    <View style={styles.raiz}>
+      <View style={styles.encabezado}>
+        <View style={styles.titulo}>
+          <View style={styles.identidad}>
+            <KayraLogo size={34} />
+          </View>
+          <Typography variant="display" color={FIGMA.textoFuerte} style={styles.textoTitulo}>Mi ruta segura</Typography>
+        </View>
+        <Pressable onPress={cambiarRol} accessibilityRole="button" accessibilityLabel="Cambiar vista de rol" style={({ pressed }) => [styles.pildoraRol, pressed && styles.presionado]}>
+          <Typography variant="micro" color={colors.primaryTeal} style={styles.textoRol}>Cambiar vista de rol ⇄</Typography>
+        </Pressable>
       </View>
 
-      <View style={[styles.sideCol, isWide && { flex: 0.9 }]}>
-        <CardSurface tone={snapshot.watchdog.status === 'signal_lost' ? 'amber' : 'mint'} radius="card" padding={spacing.lg} style={styles.card}>
-          <View style={styles.row}>
-            <IconWrapper bg="#CCFBF1" size={42}>
-              <Radio size={20} color={colors.primaryTeal}/>
-            </IconWrapper>
-            <View style={{ flex: 1 }}>
-              <Typography variant="h2" color={colors.nightSlate}>
-                Continuidad Watchdog 60s
-              </Typography>
-              <Typography variant="caption" color={colors.mutedText}>
-                Respaldo automático vía SMS si pierdes datos móviles
-              </Typography>
-            </View>
-            <BadgePill label={snapshot.watchdog.status === 'online' ? 'Activo' : 'SMS Enviado'} tone={snapshot.watchdog.status === 'online' ? 'emerald' : 'amber'}/>
-          </View>
-          <Typography variant="body" color={colors.nightSlate}>
-            {snapshot.watchdog.status === 'signal_lost'
-            ? snapshot.watchdog.sms_fallback_message ||
-                'Señal interrumpida: última ubicación enviada por SMS a Mamá Elena.'
-            : `Última ubicación segura: ${snapshot.watchdog.last_location.label}.`}
+      <RutaSeguraMap ruta={ruta} nombrePortadora={nombrePortadora} />
+
+      {sinSenal ? (
+        <View style={styles.aviso} accessibilityRole="alert">
+          <WifiOff size={18} color={FIGMA.ambarTexto} />
+          <Typography variant="caption" color={FIGMA.ambarTexto} style={styles.textoAviso}>
+            {`Tu pulsera perdió señal. ${nombreCuidadora} ve tu última ubicación conocida, no una posición en vivo.`}
           </Typography>
-        </CardSurface>
+        </View>
+      ) : null}
+      {error && !ruta ? (
+        <Typography variant="caption" color={colors.empathyCoral}>{`No pudimos cargar tu ruta: ${error}`}</Typography>
+      ) : null}
 
-        <CardSurface tone="surface" radius="card" padding={spacing.lg} style={styles.card}>
-          <View style={styles.row}>
-            <IconWrapper bg="#F1F5F9" size={42}>
-              <ShieldCheck size={20} color={colors.primaryTeal}/>
-            </IconWrapper>
-            <View style={{ flex: 1 }}>
-              <Typography variant="h2" color={colors.nightSlate}>
-                Modo Silencioso Discreto
-              </Typography>
-              <Typography variant="caption" color={colors.mutedText}>
-                Camufla la app como una calculadora funcional; mantén &quot;=&quot; 3s para volver.
-              </Typography>
-            </View>
-          </View>
-          <Button label="Activar Modo Silencioso Discreto" variant="primary" icon={<Calculator size={18} color={colors.white}/>} onPress={() => setStealthVisible(true)}/>
-        </CardSurface>
-      </View>
-    </View>);
+      <Pressable
+        onPress={avisarCuidadora}
+        accessibilityRole="button"
+        accessibilityLabel="Avísale a mamá que vas por esta ruta"
+        style={({ pressed }) => [styles.botonSuave, pressed && styles.presionado]}
+      >
+        <MapPin size={18} color={FIGMA.textoFuerte} style={styles.iconoBoton} />
+        <Typography variant="h3" color={FIGMA.textoFuerte} align="center" style={styles.textoBotonSuave}>
+          {avisoEnviado ? 'Aviso enviado a mamá ✓' : 'Avísale a mamá'}
+        </Typography>
+      </Pressable>
+
+      <Pressable
+        onPress={() => setStealthVisible(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Activar Modo Silencioso"
+        style={({ pressed }) => [styles.botonPrincipal, pressed && styles.presionado]}
+      >
+        <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
+          <Defs>
+            <LinearGradient id="degradadoModoSilencioso" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor={FIGMA.degradadoInicio} />
+              <Stop offset="1" stopColor={FIGMA.degradadoFin} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100" height="100" fill="url(#degradadoModoSilencioso)" />
+        </Svg>
+        <Typography variant="h3" color={colors.white} align="center" style={styles.textoBotonPrincipal}>Modo Silencioso</Typography>
+      </Pressable>
+    </View>
+  );
 };
+
 const styles = StyleSheet.create({
-    root: {
-        gap: spacing.lg,
-    },
-    rootWide: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-    },
-    mapCol: {
-        gap: spacing.lg,
-    },
-    sideCol: {
-        gap: spacing.lg,
-    },
-    card: {
-        gap: spacing.md,
-    },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-    },
+  raiz: { width: '100%', maxWidth: 430, alignSelf: 'center', gap: 14 },
+  encabezado: { gap: 10 },
+  titulo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  identidad: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: FIGMA.identidad,
+  },
+  textoTitulo: { fontSize: 30, lineHeight: 34, fontWeight: '700', flexShrink: 1 },
+  pildoraRol: {
+    alignSelf: 'flex-start',
+    height: 28,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    justifyContent: 'center',
+    backgroundColor: FIGMA.pildoraRol,
+  },
+  textoRol: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
+  aviso: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: FIGMA.ambarFondo,
+  },
+  textoAviso: { flex: 1 },
+  botonSuave: {
+    height: 60,
+    borderRadius: 24,
+    justifyContent: 'center',
+    backgroundColor: FIGMA.botonSuave,
+  },
+  iconoBoton: { position: 'absolute', left: 16 },
+  textoBotonSuave: { fontSize: 17, lineHeight: 22 },
+  botonPrincipal: {
+    height: 60,
+    borderRadius: 16,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    shadowColor: '#115E59',
+    shadowOpacity: 0.24,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
+  },
+  textoBotonPrincipal: { fontSize: 16, lineHeight: 20 },
+  presionado: { opacity: 0.85, transform: [{ scale: 0.99 }] },
 });
