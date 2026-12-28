@@ -187,3 +187,40 @@ class TimelineEventModel(Base):
     detail: Mapped[str] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(String(24), default="info")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class AuthUserModel(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    kayra_id: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(160), unique=True, nullable=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    password_hash: Mapped[str] = mapped_column(Text)
+    consent_lopdp: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_version: Mapped[str] = mapped_column(String(24), default="v1")
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class LinkInvitationModel(Base):
+    __tablename__ = "link_invitations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    inviter_user_id: Mapped[str] = mapped_column(String(36), index=True)
+    code: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="PENDING")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class CareLinkModel(Base):
+    __tablename__ = "care_links"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    carrier_user_id: Mapped[str] = mapped_column(String(36), index=True)
+    caregiver_user_id: Mapped[str] = mapped_column(String(36), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="ACTIVE")
+    share_realtime_location: Mapped[bool] = mapped_column(Boolean, default=False)
+    share_biometrics_and_kawsay: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
