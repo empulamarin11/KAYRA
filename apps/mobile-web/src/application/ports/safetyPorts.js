@@ -13,4 +13,10 @@ export class RikuyRepositoryPort {
 
   /** Geocercas activas de una Portadora como entidades Geocerca del dominio. */
   async listarGeocercas() { noImplementado('RikuyRepositoryPort', 'listarGeocercas'); }
+
+  /**
+   * Envía una lectura de la cápsula (real o simulada) al backend Rikuy.
+   * @returns {Promise<{enviado: boolean, lecturaId: string}>} enviado=false si Rikuy no está disponible.
+   */
+  async registrarLectura() { noImplementado('RikuyRepositoryPort', 'registrarLectura'); }
 }
