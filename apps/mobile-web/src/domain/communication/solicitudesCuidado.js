@@ -1,6 +1,6 @@
 const esAbierta = (solicitud) => solicitud.status !== 'completed';
 // El backend guarda en UTC y a veces envía la fecha sin zona horaria.
-const leerFecha = (fecha) => new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(fecha) ? fecha : `${fecha}Z`);
+export const leerFecha = (fecha) => new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(fecha) ? fecha : `${fecha}Z`);
 
 /** Separa las solicitudes abiertas por tipo; la más reciente queda primero. */
 export function agruparSolicitudes(solicitudes = []) {
