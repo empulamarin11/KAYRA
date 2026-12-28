@@ -5,23 +5,28 @@ import { colors, getViewportFormat, spacing } from '../../../infrastructure/them
 
 /**
  * Plantilla de las pantallas de acceso (01–05).
- * @param {{children: React.ReactNode, fondo?: number, centrado?: boolean}} props
- *   fondo: imagen de atmósfera de Figma que va detrás de todo el contenido (opcional).
- *   centrado: true centra el contenido verticalmente (comportamiento anterior); false lo alinea arriba como en Figma.
+ * @param {{children: React.ReactNode, fondo?: number|React.ReactElement, centrado?: boolean}} props
+ *   fondo: imagen (require) o componente (p. ej. <FondoAcceso />) que va detrás de todo el contenido.
+ *   centrado: true centra el contenido verticalmente (comportamiento anterior); false lo alinea arriba
+ *   como en Figma y deja que el contenido ocupe todo el alto (para fijar un botón abajo).
  */
 export const AuthOnboardingTemplate = ({ children, fondo, centrado = true }) => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
+    const capaFondo = React.isValidElement(fondo)
+        ? fondo
+        : (fondo ? <Image source={fondo} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors/> : null);
     return (<SafeAreaView style={styles.safe}>
-      {fondo ? (<Image source={fondo} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors/>) : null}
+      {capaFondo}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
         <ScrollView contentContainerStyle={[
             styles.scrollContent,
             !centrado && styles.arriba,
             format !== '9:16' && styles.wideCenter,
-        ]} showsVerticalScrollIndicator={false}>
+        ]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={[
             styles.cardContainer,
+            !centrado && styles.altoCompleto,
             format === '16:9' && { maxWidth: 580 },
             format === '1:1' && { maxWidth: 520 },
         ]}>
@@ -46,6 +51,9 @@ const styles = StyleSheet.create({
     },
     arriba: {
         justifyContent: 'flex-start',
+    },
+    altoCompleto: {
+        flexGrow: 1,
     },
     wideCenter: {
         alignItems: 'center',

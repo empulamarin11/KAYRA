@@ -10,7 +10,9 @@ import { offlineStorage } from '../src/infrastructure/storage/offlineQueue';
 import { EmergencyOverlayTemplate } from '../src/presentation/components/templates/EmergencyOverlayTemplate.jsx';
 import { StealthModeTemplate } from '../src/presentation/components/templates/StealthModeTemplate.jsx';
 export default function RootLayout() {
-    useFonts({
+    // Las pantallas se dibujan cuando las fuentes ya cargaron. Si se dibujan antes,
+    // Android mide los textos con la fuente del sistema y luego corta la última palabra.
+    const [fuentesListas, errorFuentes] = useFonts({
         PlusJakartaSans_700Bold,
         PlusJakartaSans_800ExtraBold,
         Inter_400Regular,
@@ -22,6 +24,9 @@ export default function RootLayout() {
         // Storage is best-effort: never gate the initial route on SQLite readiness.
         void offlineStorage.init().catch(() => undefined);
     }, []);
+    if (!fuentesListas && !errorFuentes) {
+        return null;
+    }
     return (<SafeAreaProvider>
       <StatusBar style="dark"/>
       <Stack screenOptions={{ headerShown: false }}>
