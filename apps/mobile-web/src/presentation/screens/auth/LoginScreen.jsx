@@ -1,15 +1,10 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, HeartHandshake, LogIn, Shield } from 'lucide-react-native';
 import { errorId, normalizarId } from '../../../domain/identity/validacionesAcceso.js';
-import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
-import { Button } from '../../components/atoms/Button.jsx';
-import { CardSurface } from '../../components/atoms/CardSurface.jsx';
-import { InputField } from '../../components/atoms/InputField.jsx';
-import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
-import { AuthOnboardingTemplate } from '../../components/templates/AuthOnboardingTemplate.jsx';
+import { BotonAtras, BotonPrincipalAcceso, BotonSuave, CampoAcceso, EnlaceAcceso, FIGMA_ACCESO, MarcaAcceso, TarjetaAcceso, TituloAcceso, } from '../../components/molecules/AccesoUI.jsx';
+import { AccesoTemplate } from '../../components/templates/AccesoTemplate.jsx';
 import { useIdentity } from '../../hooks/useIdentity.js';
 const explicarError = (mensaje) => {
     if (/^HTTP 404/.test(mensaje))
@@ -37,51 +32,35 @@ export const LoginScreen = () => {
             router.replace(sesion.rol === 'Portadora' ? '/(carrier)' : '/(caregiver)');
     };
     const mensaje = aviso || (error ? explicarError(error) : null);
-    return (<AuthOnboardingTemplate>
-      <View style={styles.header}>
-        <KayraLogo size={64}/>
-        <Typography variant="h1" color={colors.nightSlate} align="center">
-          Bienvenida de nuevo
-        </Typography>
-        <Typography variant="body" color={colors.mutedText} align="center">
-          Entra con el ID que recibiste al crear tu cuenta.
-        </Typography>
+    return (<AccesoTemplate pie={<BotonPrincipalAcceso etiqueta="Ingresar a mi círculo" flecha cargando={cargando && entrandoCon === normalizarId(id)} deshabilitado={cargando} onPress={() => entrar(id)}/>}>
+      <View style={styles.cabecera}>
+        <BotonAtras etiqueta="Volver al inicio" onPress={() => router.replace('/')}/>
+        <MarcaAcceso />
       </View>
+      <TituloAcceso titulo="Bienvenido de vuelta" descripcion="Tu círculo de cuidado te espera."/>
 
-      <CardSurface radius="feature" padding={spacing.lg} style={styles.card}>
-        <InputField label="Tu ID de KAYRA" accessibilityLabel="Tu ID de KAYRA" placeholder="RKY-0000 o FAM-0000" value={id} onChangeText={(texto) => {
+      <TarjetaAcceso>
+        <CampoAcceso etiqueta="Tu ID de KAYRA" placeholder="RKY-0000 o FAM-0000" error={mensaje} value={id} onChangeText={(texto) => {
             setAviso(null);
             setId(texto.toUpperCase());
         }} autoCapitalize="characters" autoCorrect={false} maxLength={8} returnKeyType="go" onSubmitEditing={() => entrar(id)}/>
-        {mensaje ? (<Typography variant="caption" color={colors.empathyCoral} accessibilityLiveRegion="assertive">
-            {mensaje}
-          </Typography>) : null}
-        <Button label="Entrar" loading={cargando && entrandoCon === id} disabled={cargando || !id.trim()} icon={<LogIn size={18} color={colors.white}/>} onPress={() => entrar(id)}/>
-        <Button label="Crear una cuenta" variant="ghost" onPress={() => router.replace('/(auth)/register')}/>
-      </CardSurface>
+      </TarjetaAcceso>
 
-      <CardSurface tone="mint" radius="feature" padding={spacing.lg} style={styles.card}>
-        <View>
-          <Typography variant="h3" color={colors.nightSlate}>
-            Perfiles de demostración
-          </Typography>
-          <Typography variant="caption" color={colors.mutedText}>
-            Úsalos para probar la app desde los dos lados.
-          </Typography>
-        </View>
-        <Button label="Camila · Portadora" variant="outline" loading={entrandoCon === 'RKY-7429'} disabled={cargando} icon={<Shield size={18} color={colors.primaryTeal}/>} onPress={() => entrar('RKY-7429')}/>
-        <Button label="Mamá Elena · Familiar" variant="outline" loading={entrandoCon === 'FAM-3018'} disabled={cargando} icon={<HeartHandshake size={18} color={colors.primaryTeal}/>} onPress={() => entrar('FAM-3018')}/>
-      </CardSurface>
+      <TarjetaAcceso>
+        <Typography variant="body" color={FIGMA_ACCESO.textoSuave} style={styles.subtitulo}>Entrada rápida</Typography>
+        <BotonSuave etiqueta="Entrar como Mamá Elena" detalle="Familiar / Cuidadora · ID: FAM-3018" cargando={entrandoCon === 'FAM-3018'} deshabilitado={cargando} onPress={() => entrar('FAM-3018')}/>
+        <BotonSuave etiqueta="Entrar como Camila" detalle="Portadora · ID: RKY-7429" cargando={entrandoCon === 'RKY-7429'} deshabilitado={cargando} onPress={() => entrar('RKY-7429')}/>
+      </TarjetaAcceso>
 
-      <Button label="Volver al inicio" variant="ghost" icon={<ArrowLeft size={16} color={colors.primaryTeal}/>} onPress={() => router.replace('/')}/>
-    </AuthOnboardingTemplate>);
+      <EnlaceAcceso etiqueta="Crear una cuenta" onPress={() => router.replace('/(auth)/register')}/>
+    </AccesoTemplate>);
 };
 const styles = StyleSheet.create({
-    header: {
-        alignItems: 'center',
-        gap: spacing.xs,
+    cabecera: {
+        gap: 10,
     },
-    card: {
-        gap: spacing.md,
+    subtitulo: {
+        fontSize: 16,
+        lineHeight: 22,
     },
 });

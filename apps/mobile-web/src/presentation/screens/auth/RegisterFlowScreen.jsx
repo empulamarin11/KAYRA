@@ -1,23 +1,20 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { CheckCircle2, Cpu, Lock, Sparkles, UserCheck } from 'lucide-react-native';
 import { errorEdad, errorId, errorMac, errorNombre, errorTelefono, normalizarId, normalizarMac, normalizarTelefono, } from '../../../domain/identity/validacionesAcceso.js';
-import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
 import { kayraApi } from '../../../infrastructure/api/kayraApiClient.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { BadgePill } from '../../components/atoms/BadgePill.jsx';
-import { Button } from '../../components/atoms/Button.jsx';
-import { CardSurface } from '../../components/atoms/CardSurface.jsx';
-import { InputField } from '../../components/atoms/InputField.jsx';
-import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
-import { ProgressBar } from '../../components/atoms/ProgressBar.jsx';
+import { ToggleSwitch } from '../../components/atoms/ToggleSwitch.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
-import { ConsentCheckboxRow } from '../../components/molecules/ConsentCheckboxRow.jsx';
-import { AuthOnboardingTemplate } from '../../components/templates/AuthOnboardingTemplate.jsx';
-const MensajeError = ({ children }) => (children
-    ? (<Typography variant="micro" color={colors.empathyCoral} accessibilityLiveRegion="polite">{children}</Typography>)
-    : null);
+import { BotonPrincipalAcceso, BotonSuave, CampoAcceso, FIGMA_ACCESO, IlustracionPulsera, PasosRegistro, TarjetaAcceso, TituloAcceso, } from '../../components/molecules/AccesoUI.jsx';
+import { AccesoTemplate } from '../../components/templates/AccesoTemplate.jsx';
+const Permiso = ({ titulo, descripcion, valor, onCambiar }) => (<View style={styles.permiso}>
+    <View style={styles.permisoTexto}>
+      <Typography variant="body" color={FIGMA_ACCESO.textoSuave} style={styles.texto}>{titulo}</Typography>
+      <Typography variant="caption" color={FIGMA_ACCESO.textoSuave}>{descripcion}</Typography>
+    </View>
+    <ToggleSwitch value={valor} onValueChange={onCambiar}/>
+  </View>);
 export const RegisterFlowScreen = () => {
     const router = useRouter();
     const registerAccount = useKayraStore((s) => s.registerAccount);
@@ -98,137 +95,101 @@ export const RegisterFlowScreen = () => {
         setOcupado(false);
         router.replace(created.role === 'carrier' ? '/(carrier)' : '/(caregiver)');
     };
-    return (<AuthOnboardingTemplate>
-      <View style={styles.top}>
-        <KayraLogo size={56}/>
-        <BadgePill label={`Registro · Paso ${step} de 3`} tone="teal"/>
-        <ProgressBar current={step} goal={3} fillColor={colors.primaryTeal} height={8}/>
-      </View>
+    const pasos = {
+        1: {
+            titulo: 'Crea tu perfil familiar',
+            descripcion: 'Elige cómo quieres participar en tu círculo.',
+            boton: <BotonPrincipalAcceso etiqueta={esPortadora ? 'Vincular pulsera' : 'Continuar'} onPress={continuarPaso1}/>,
+        },
+        2: {
+            titulo: esPortadora ? 'Conecta tu cápsula KAYRA' : 'Conecta con tu familiar',
+            descripcion: esPortadora ? 'Escribe el código de tu pulsera y el ID de tu familiar.' : 'Escribe el ID de la persona que lleva la pulsera.',
+            boton: <BotonPrincipalAcceso etiqueta="Continuar a privacidad" flecha cargando={ocupado} onPress={continuarPaso2}/>,
+        },
+        3: {
+            titulo: 'Cuidar sin vigilar',
+            descripcion: 'Tú decides qué comparte KAYRA con tu círculo.',
+            boton: <BotonPrincipalAcceso etiqueta="Activar protección y entrar" flecha cargando={ocupado} onPress={handleFinish}/>,
+        },
+    };
+    const actual = pasos[step];
+    return (<AccesoTemplate pie={actual.boton}>
+      <PasosRegistro paso={step} total={3} onAtras={() => (step === 1 ? router.replace('/') : setStep(step - 1))}/>
+      <TituloAcceso titulo={actual.titulo} descripcion={actual.descripcion}/>
 
-      {step === 1 ? (<CardSurface radius="feature" padding={spacing.lg} style={styles.stepCard}>
-          <View style={styles.stepTitle}>
-            <UserCheck size={20} color={colors.primaryTeal}/>
-            <Typography variant="h2" color={colors.nightSlate}>
-              1. Tus datos y elección de rol
-            </Typography>
+      {step === 1 ? (<TarjetaAcceso>
+          <CampoAcceso etiqueta="Nombre completo" placeholder="Ej. Sofía Andrade" error={errores.nombre} value={fullName} onChangeText={cambiar('nombre', setFullName)} autoCapitalize="words" maxLength={60}/>
+          <View style={styles.grupo}>
+            <Typography variant="body" color={FIGMA_ACCESO.textoSuave} style={styles.texto}>Rol en el círculo</Typography>
+            <View style={styles.roles}>
+              <BotonSuave etiqueta="Familiar / Cuidador" seleccionado={!esPortadora} onPress={() => elegirRol('caregiver')} style={styles.rol}/>
+              <BotonSuave etiqueta="Portador de pulsera" seleccionado={esPortadora} onPress={() => elegirRol('carrier')} style={styles.rol}/>
+            </View>
+            <Typography variant="micro" color={FIGMA_ACCESO.textoSuave}>{`Rol elegido: ${esPortadora ? 'Portador de pulsera' : 'Familiar / Cuidador'}`}</Typography>
           </View>
+          <CampoAcceso etiqueta="Teléfono" placeholder="Ej. 0991234567" ayuda="Se usa para el respaldo por SMS." error={errores.telefono} value={phone} onChangeText={cambiar('telefono', setPhone)} keyboardType="phone-pad" maxLength={24}/>
+          {esPortadora
+            ? (<CampoAcceso etiqueta="Edad" placeholder="Ej. 16" error={errores.edad} value={age} onChangeText={cambiar('edad', setAge)} keyboardType="number-pad" maxLength={3}/>)
+            : (<CampoAcceso etiqueta="Parentesco" placeholder="Ej. Madre, tío, hermana" error={errores.relacion} value={relationship} onChangeText={cambiar('relacion', setRelationship)} maxLength={40}/>)}
+        </TarjetaAcceso>) : null}
 
-          <View style={styles.roleRow}>
-            <Button label="Llevo la pulsera" variant={esPortadora ? 'primary' : 'outline'} onPress={() => elegirRol('carrier')} style={styles.flexButton}/>
-            <Button label="Soy familiar" variant={esPortadora ? 'outline' : 'primary'} onPress={() => elegirRol('caregiver')} style={styles.flexButton}/>
-          </View>
-
-          <View style={styles.field}>
-            <InputField label="Nombre completo" accessibilityLabel="Nombre completo" value={fullName} onChangeText={cambiar('nombre', setFullName)} autoCapitalize="words" maxLength={60}/>
-            <MensajeError>{errores.nombre}</MensajeError>
-          </View>
-          <View style={styles.field}>
-            <InputField label="Teléfono (para el respaldo por SMS)" accessibilityLabel="Teléfono" placeholder="Ej. 0991234567" value={phone} onChangeText={cambiar('telefono', setPhone)} keyboardType="phone-pad" maxLength={24}/>
-            <MensajeError>{errores.telefono}</MensajeError>
-          </View>
-          {esPortadora ? (<View style={styles.field}>
-              <InputField label="Edad" accessibilityLabel="Edad" value={age} onChangeText={cambiar('edad', setAge)} keyboardType="number-pad" maxLength={3}/>
-              <MensajeError>{errores.edad}</MensajeError>
-            </View>) : (<View style={styles.field}>
-              <InputField label="Parentesco" accessibilityLabel="Parentesco" placeholder="Ej. Madre, tío, hermana" value={relationship} onChangeText={cambiar('relacion', setRelationship)} maxLength={40}/>
-              <MensajeError>{errores.relacion}</MensajeError>
-            </View>)}
-
-          <Button label="Continuar" onPress={continuarPaso1}/>
-        </CardSurface>) : null}
-
-      {step === 2 ? (<CardSurface radius="feature" padding={spacing.lg} style={styles.stepCard}>
-          <View style={styles.stepTitle}>
-            <Cpu size={20} color={colors.primaryTeal}/>
-            <Typography variant="h2" color={colors.nightSlate}>
-              {esPortadora ? '2. Tu pulsera y tu familiar' : '2. A quién vas a acompañar'}
-            </Typography>
-          </View>
-
-          <Typography variant="caption" color={colors.mutedText}>
+      {step === 2 ? (<TarjetaAcceso>
+          {esPortadora ? (<>
+              <IlustracionPulsera />
+              <CampoAcceso etiqueta="Código MAC de la pulsera" placeholder="C3:9A:4B:74:29:01" error={errores.mac} value={deviceMac} onChangeText={cambiar('mac', setDeviceMac)} autoCapitalize="characters" autoCorrect={false} maxLength={17}/>
+            </>) : null}
+          <CampoAcceso etiqueta={esPortadora ? 'ID de tu familiar de confianza' : 'ID de quien lleva la pulsera'} placeholder={esPortadora ? 'FAM-0000' : 'RKY-0000'} ayuda={`Para la demostración usa ${esPortadora ? 'FAM-3018 (Mamá Elena)' : 'RKY-7429 (Camila)'}.`} error={errores.vinculo} value={pairId} onChangeText={cambiar('vinculo', setPairId)} autoCapitalize="characters" autoCorrect={false} maxLength={8}/>
+          <Typography variant="caption" color={FIGMA_ACCESO.textoSuave}>
             Al terminar recibirás tu propio ID ({esPortadora ? 'RKY-0000' : 'FAM-0000'}). Guárdalo: lo usarás para entrar.
           </Typography>
+        </TarjetaAcceso>) : null}
 
-          {esPortadora ? (<View style={styles.field}>
-              <InputField label="Código MAC de la pulsera" accessibilityLabel="Código MAC de la pulsera" placeholder="C3:9A:4B:74:29:01" value={deviceMac} onChangeText={cambiar('mac', setDeviceMac)} autoCapitalize="characters" autoCorrect={false} maxLength={17}/>
-              <MensajeError>{errores.mac}</MensajeError>
-            </View>) : null}
-          <View style={styles.field}>
-            <InputField label={esPortadora ? 'ID de tu familiar de confianza' : 'ID de la persona que lleva la pulsera'} accessibilityLabel="ID para vincular" placeholder={esPortadora ? 'FAM-0000' : 'RKY-0000'} helperText={`Para la demostración usa ${esPortadora ? 'FAM-3018 (Mamá Elena)' : 'RKY-7429 (Camila)'}.`} value={pairId} onChangeText={cambiar('vinculo', setPairId)} autoCapitalize="characters" autoCorrect={false} maxLength={8}/>
-            <MensajeError>{errores.vinculo}</MensajeError>
-          </View>
-
-          <View style={styles.navRow}>
-            <Button label="Atrás" variant="outline" onPress={() => setStep(1)} style={{ flex: 1 }}/>
-            <Button label="Continuar" loading={ocupado} onPress={continuarPaso2} style={{ flex: 1 }}/>
-          </View>
-        </CardSurface>) : null}
-
-      {step === 3 ? (<CardSurface radius="feature" padding={spacing.lg} style={styles.stepCard}>
-          <View style={styles.stepTitle}>
-            <Lock size={20} color={colors.primaryTeal}/>
-            <Typography variant="h2" color={colors.nightSlate}>
-              3. Tú decides qué compartes
+      {step === 3 ? (<>
+          <TarjetaAcceso style={styles.permisos}>
+            <Permiso titulo="Compartir ubicación en ruta y alertas" descripcion="Solo con tu familiar vinculado y en emergencias." valor={shareLocation} onCambiar={setShareLocation}/>
+            <Permiso titulo="Alertas preventivas de rutina" descripcion="Usa tu pulso y tu línea base KAWSAY de 7 días. No es un diagnóstico médico." valor={shareBiometrics} onCambiar={setShareBiometrics}/>
+            <Typography variant="caption" color={FIGMA_ACCESO.textoSuave}>
+              Por la Ley Orgánica de Protección de Datos Personales de Ecuador, ningún permiso viene activado. Puedes cambiarlos cuando quieras en Mi ID.
             </Typography>
-          </View>
-
-          <Typography variant="caption" color={colors.mutedText}>
-            Bajo la Ley Orgánica de Protección de Datos Personales de Ecuador, ningún permiso viene activado. Puedes cambiarlos cuando quieras en Mi ID.
-          </Typography>
-
-          <ConsentCheckboxRow title="Ubicación en ruta y geocercas" description="Solo compartida con tu familiar vinculado y en emergencias." value={shareLocation} onChange={setShareLocation}/>
-          <ConsentCheckboxRow title="Pulso y línea base KAWSAY (7 días)" description="Análisis conductual preventivo sin diagnóstico médico invasivo." value={shareBiometrics} onChange={setShareBiometrics}/>
-
-          <CardSurface tone="amber" radius="miniCard" padding={spacing.md}>
-            <View style={styles.giftRow}>
-              <Sparkles size={18} color="#B45309"/>
-              <Typography variant="bodyBold" color="#92400E" style={{ flex: 1 }}>
-                Regalo de bienvenida: +100 Puntos de Calma iniciales ✨
-              </Typography>
-            </View>
-          </CardSurface>
-
-          <View style={styles.navRow}>
-            <Button label="Atrás" variant="outline" onPress={() => setStep(2)} style={{ flex: 1 }}/>
-            <Button label="Activar mi cuenta" variant="emerald" loading={ocupado} icon={<CheckCircle2 size={18} color={colors.white}/>} onPress={handleFinish} style={{ flex: 1 }}/>
-          </View>
-        </CardSurface>) : null}
-
-      <Button label="Cancelar" variant="ghost" onPress={() => router.replace('/')}/>
-    </AuthOnboardingTemplate>);
+          </TarjetaAcceso>
+          <TarjetaAcceso durazno style={styles.regalo}>
+            <Typography variant="micro" color={FIGMA_ACCESO.textoSuave}>✦  REGALO DE INICIO</Typography>
+            <Typography variant="h1" color={FIGMA_ACCESO.textoFuerte}>+100 Puntos de Calma</Typography>
+            <Typography variant="body" color={FIGMA_ACCESO.textoSuave} style={styles.texto}>Insignia Primer Paso incluida</Typography>
+          </TarjetaAcceso>
+        </>) : null}
+    </AccesoTemplate>);
 };
 const styles = StyleSheet.create({
-    top: {
-        alignItems: 'center',
-        gap: spacing.sm,
+    texto: {
+        fontSize: 16,
+        lineHeight: 22,
     },
-    stepCard: {
-        gap: spacing.md,
+    grupo: {
+        gap: 6,
     },
-    stepTitle: {
+    roles: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.sm,
-    },
-    roleRow: {
-        flexDirection: 'row',
-        gap: spacing.sm,
         flexWrap: 'wrap',
+        gap: 8,
     },
-    flexButton: {
+    rol: {
         flexGrow: 1,
         flexBasis: 140,
     },
-    field: {
-        gap: 4,
+    permisos: {
+        gap: 20,
     },
-    navRow: {
-        flexDirection: 'row',
-        gap: spacing.sm,
-    },
-    giftRow: {
+    permiso: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: spacing.sm,
+        gap: 12,
+    },
+    permisoTexto: {
+        flex: 1,
+        gap: 2,
+    },
+    regalo: {
+        gap: 6,
     },
 });
