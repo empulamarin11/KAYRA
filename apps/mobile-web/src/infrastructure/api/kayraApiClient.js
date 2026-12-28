@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+
 function resolveBackendBaseUrl() {
     const envUrl = process.env.EXPO_PUBLIC_KAYRA_API_URL;
     if (envUrl)
@@ -8,8 +9,6 @@ function resolveBackendBaseUrl() {
         const host = window.location.hostname || '127.0.0.1';
         return `http://${host}:8000`;
     }
-    // Expo Go serves hostUri as host:port. Use its host with the backend port,
-    // not Metro's port; this works for physical devices on the same LAN.
     const hostCandidates = [
         Constants.expoConfig?.hostUri,
         Constants.manifest2?.extra?.expoGo?.debuggerHost,
@@ -24,6 +23,7 @@ function resolveBackendBaseUrl() {
     }
     return Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000';
 }
+
 export class KayraHttpClient {
     baseUrl;
     constructor(baseUrl) {
@@ -74,6 +74,36 @@ export class KayraHttpClient {
             method: 'POST',
             body: JSON.stringify(payload),
         });
+    }
+    checkUsername(username) {
+        return this.request(`/auth/username-check?username=${encodeURIComponent(username)}`);
+    }
+    async registerAccountV2(payload) {
+        const res = await fetch(`${this.baseUrl}/auth/register-account`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const err = new Error(data?.detail?.message || data?.detail || `HTTP ${res.status}`);
+            err.status = res.status;
+            err.suggestions = data?.detail?.suggestions || [];
+            throw err;
+        }
+        return data;
+    }
+    async loginAccountV2(username, password) {
+        const res = await fetch(`${this.baseUrl}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data?.detail || `HTTP ${res.status}`);
+        }
+        return data;
     }
     getSnapshot(uniqueId) {
         return this.request(`/sync/snapshot/${uniqueId}`);
@@ -156,6 +186,7 @@ export class KayraHttpClient {
         });
     }
 }
+
 export class KayraWebSocketClient {
     baseUrl;
     onEvent;
@@ -250,4 +281,5 @@ export class KayraWebSocketClient {
         }
     }
 }
+
 export const kayraApi = new KayraHttpClient();
