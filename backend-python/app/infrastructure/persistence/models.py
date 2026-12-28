@@ -194,8 +194,12 @@ class AuthUserModel(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     kayra_id: Mapped[str] = mapped_column(String(16), unique=True, index=True)
-    email: Mapped[str | None] = mapped_column(String(160), unique=True, nullable=True)
-    display_name: Mapped[str] = mapped_column(String(120))
+    username: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    first_name: Mapped[str] = mapped_column(String(80))
+    last_name: Mapped[str] = mapped_column(String(80))
+    national_id: Mapped[str] = mapped_column(String(20))
+    national_id_masked: Mapped[str] = mapped_column(String(20))
+    phone_number: Mapped[str] = mapped_column(String(32))
     password_hash: Mapped[str] = mapped_column(Text)
     consent_lopdp: Mapped[bool] = mapped_column(Boolean, default=False)
     consent_version: Mapped[str] = mapped_column(String(24), default="v1")
@@ -224,3 +228,4 @@ class CareLinkModel(Base):
     share_realtime_location: Mapped[bool] = mapped_column(Boolean, default=False)
     share_biometrics_and_kawsay: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
