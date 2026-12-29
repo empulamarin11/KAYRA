@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { kayraUseCases } from '../../../application/kayraUseCases.js';
+import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { Button } from '../../components/atoms/Button.jsx';
 import { CardSurface } from '../../components/atoms/CardSurface.jsx';
@@ -38,10 +40,17 @@ const THEME_VISUALS = Object.freeze({
  * y variantes de tema (#32:1498..#32:2010) con fidelidad visual exacta a Figma.
  */
 export const CaregiverLinkScreen = () => {
+  const router = useRouter();
+  const switchRoleView = useKayraStore((s) => s.switchRoleView);
   const b3 = useCaregiverB3();
   const [newCarrierId, setNewCarrierId] = useState('');
   const pageBackground = b3.theme?.fondo || '#F0FDF9';
   const activeVisual = THEME_VISUALS[b3.activeTheme] || THEME_VISUALS['Calma Andina'];
+
+  const handleSwitchRole = async () => {
+    await switchRoleView('carrier');
+    router.replace('/(carrier)');
+  };
 
   const handleLink = async () => {
     const result = await b3.linkNewId(newCarrierId, '');
@@ -60,7 +69,7 @@ export const CaregiverLinkScreen = () => {
         <TramaOndas ancho={118} alto={115} color="#405C53" opacidad={0.14} />
       </View>
 
-      <Header caregiverId={b3.caregiverId} />
+      <Header caregiverId={b3.caregiverId} onSwitchRole={handleSwitchRole} />
 
       <CardSurface radius="feature" padding={15} style={styles.linkedCard}>
         <Typography variant="micro" color={colors.primaryTeal} style={styles.sectionOverline}>
@@ -268,20 +277,33 @@ const ThemeSwatch = ({ gradientId, stops, selected }) => (
   </View>
 );
 
-/** Encabezado B3 con isotipo vectorial oficial KAYRA e ID familiar. */
-const Header = ({ caregiverId }) => (
-  <View style={styles.header}>
-    <View style={styles.brandMark}>
-      <KayraLogo size={34} />
+/** Encabezado B3 con isotipo vectorial oficial KAYRA, ID familiar y píldora de cambio de rol. */
+const Header = ({ caregiverId, onSwitchRole }) => (
+  <View style={styles.headerBlock}>
+    <View style={styles.header}>
+      <View style={styles.brandMark}>
+        <KayraLogo size={34} />
+      </View>
+      <View style={styles.headerCopy}>
+        <Typography variant="h1" color="#163C36" style={styles.headerTitle}>
+          Gestión de IDs y apoyo
+        </Typography>
+        <Typography variant="micro" color="#405C53" style={styles.headerSubtitle}>
+          ID Familiar: {caregiverId}
+        </Typography>
+      </View>
     </View>
-    <View style={styles.headerCopy}>
-      <Typography variant="h1" color="#163C36" style={styles.headerTitle}>
-        Gestión de IDs y apoyo
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Cambiar vista de rol"
+      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+      onPress={onSwitchRole}
+      style={({ pressed }) => [styles.roleSwitchPill, pressed && styles.pressed]}
+    >
+      <Typography variant="micro" color={colors.primaryTeal} align="center" style={styles.roleSwitchText}>
+        Cambiar vista de rol ⇄
       </Typography>
-      <Typography variant="micro" color="#405C53" style={styles.headerSubtitle}>
-        ID Familiar: {caregiverId}
-      </Typography>
-    </View>
+    </Pressable>
   </View>
 );
 
@@ -314,11 +336,30 @@ const styles = StyleSheet.create({
     top: 0,
     right: 16,
   },
+  headerBlock: {
+    gap: 8,
+    marginBottom: 2,
+  },
   header: {
     minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  roleSwitchPill: {
+    alignSelf: 'flex-start',
+    minWidth: 146,
+    minHeight: 28,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: '#E6F2EE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleSwitchText: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   brandMark: {
     width: 46,
