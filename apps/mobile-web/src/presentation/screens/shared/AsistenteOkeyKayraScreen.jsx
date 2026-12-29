@@ -91,40 +91,62 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
   }
 
   if (experience.viewState === 'aviso_enviado') {
+    const confirmation = experience.confirmation;
+    const origenConfirmacion = confirmation?.origen ?? experience.origen;
+    const esLocalPendiente = origenConfirmacion === 'local_pendiente';
+    const estadoConfirmacion = confirmation?.estado ?? experience.estadoEntrega;
+    const noRegistrado = estadoConfirmacion === 'no_registrado';
+    const enProgreso = estadoConfirmacion === 'enviando' && !origenConfirmacion;
+    const esAbrazo = confirmation?.tipo === 'abrazo';
+    const destinatario = experience.activeRole === 'Cuidadora' ? 'Camila' : 'Mamá Elena';
+    const guardadoLocal = esLocalPendiente && !noRegistrado && !enProgreso;
+    const titulo = noRegistrado
+      ? 'No se pudo guardar la acción'
+      : guardadoLocal
+        ? 'Guardado en este dispositivo'
+        : enProgreso
+          ? esAbrazo ? 'Preparando abrazo…' : 'Preparando aviso…'
+          : esAbrazo ? 'Abrazo enviado' : 'Aviso enviado';
+    const detalle = noRegistrado
+      ? `No fue posible registrarlo en este dispositivo ni enviarlo a ${destinatario}.`
+      : guardadoLocal
+        ? `Pendiente de sincronizar con el servidor. Aún no se ha enviado a ${destinatario}.`
+        : enProgreso
+          ? esAbrazo ? 'Registrando el abrazo…' : 'Registrando el aviso…'
+          : esAbrazo ? `${destinatario} recibirá tu abrazo.` : `${destinatario} verá tu aviso`;
+    const etiqueta = guardadoLocal
+      ? 'GUARDADO LOCALMENTE'
+      : noRegistrado
+        ? 'NO REGISTRADO'
+        : esAbrazo ? `ABRAZO PARA ${destinatario.toUpperCase()}` : `AVISO PARA ${destinatario.toUpperCase()}`;
+    const esTonoInformativo = guardadoLocal || noRegistrado;
+    const colorAcento = esTonoInformativo ? '#B45309' : colors.primaryTeal;
     return (
       <ScrollView contentContainerStyle={styles.confirmationScreen} showsVerticalScrollIndicator={false}>
         <Header role={experience.activeRole} />
         <CardSurface radius="feature" padding={spacing.xl} style={styles.confirmationCard}>
-          <View style={styles.confirmationHalo}>
-            {experience.confirmation?.tipo === 'abrazo'
-              ? <CommandIcon name="hug" color={colors.primaryTeal} />
-              : <Typography style={styles.alertEmoji}>✓</Typography>}
+          <View style={[styles.confirmationHalo, esTonoInformativo && styles.confirmationHaloInformativo]}>
+            {esAbrazo
+              ? <CommandIcon name="hug" color={colorAcento} />
+              : <Typography style={[styles.alertEmoji, { color: colorAcento }]}>{esTonoInformativo ? '!' : '✓'}</Typography>}
           </View>
-          <Typography variant="micro" color={colors.primaryTeal} align="center">
-            {experience.confirmation?.tipo === 'abrazo' ? 'ABRAZO PARA MAMÁ ELENA' : 'AVISO PARA MAMÁ ELENA'}
+          <Typography variant="micro" color={colorAcento} align="center">
+            {etiqueta}
           </Typography>
-          <Typography variant="h1" align="center" style={styles.confirmationTitle}>
-            Aviso enviado
+          <Typography variant="h1" align="center" style={[styles.confirmationTitle, esTonoInformativo && styles.confirmationTitleInformativo]}>
+            {titulo}
           </Typography>
-          <Typography variant="body" color={colors.mutedText} align="center" accessibilityLiveRegion="polite">
-            Mamá Elena verá tu aviso
+          <Typography variant="body" color={esTonoInformativo ? '#B45309' : colors.mutedText} align="center" accessibilityLiveRegion="polite">
+            {detalle}
           </Typography>
-          {experience.confirmation?.estado === 'enviando' ? (
+          {confirmation?.estado === 'pendiente' && !esLocalPendiente ? (
             <Typography variant="caption" color={colors.primaryTeal} align="center">
-              Enviando al círculo de cuidado…
-            </Typography>
-          ) : experience.confirmation?.estado === 'pendiente' ? (
-            <Typography variant="caption" color={colors.primaryTeal} align="center">
-              Aviso guardado; pendiente de sincronización.
-            </Typography>
-          ) : experience.confirmation?.estado === 'no_registrado' ? (
-            <Typography variant="caption" color={colors.empathyCoral} align="center">
-              No se pudo registrar el aviso en el círculo.
+              Pendiente de sincronización.
             </Typography>
           ) : null}
-          {experience.confirmation?.enviadoEn ? (
+          {confirmation?.enviadoEn ? (
             <Typography variant="caption" color={colors.mutedText}>
-              {new Date(experience.confirmation.enviadoEn).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
+              {new Date(confirmation.enviadoEn).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
             </Typography>
           ) : null}
         </CardSurface>
@@ -368,9 +390,12 @@ const LastCarrierActivityCard = ({ activity, onSendHug, onRequestCall, loading }
   const sentTime = activity.enviadoEn
     ? new Date(activity.enviadoEn).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })
     : '';
-  const deliveryLabel = activity.estado === 'pendiente'
-    ? 'Pendiente de sincronización'
-    : 'Registrado en el círculo';
+  const esRegistroLocal = activity.origen === 'local_pendiente';
+  const deliveryLabel = esRegistroLocal
+    ? 'Registro local de este dispositivo'
+    : activity.estado === 'pendiente' || activity.estado === 'pendiente_sincronizacion'
+      ? 'Pendiente de sincronización'
+      : 'Registrado en el círculo';
 
   return (
     <CardSurface radius="card" padding={spacing.md} style={styles.lastActivityCard}>
@@ -384,7 +409,7 @@ const LastCarrierActivityCard = ({ activity, onSendHug, onRequestCall, loading }
         </View>
       </View>
       <View style={styles.lastActivityMeta}>
-        <Typography variant="micro" color={colors.primaryTeal}>{deliveryLabel}</Typography>
+        <Typography variant="micro" color={esRegistroLocal ? '#B45309' : colors.primaryTeal}>{deliveryLabel}</Typography>
         {sentTime ? <Typography variant="micro" color={colors.mutedText}>{sentTime}</Typography> : null}
       </View>
       <Button label="Enviar abrazo de vuelta" variant="outline" onPress={onSendHug} disabled={loading} />
@@ -510,7 +535,9 @@ const styles = StyleSheet.create({
   guideLink: { alignSelf: 'flex-start' },
   confirmationCard: { minHeight: 290, alignItems: 'center', justifyContent: 'center', gap: spacing.md, borderRadius: 28 },
   confirmationHalo: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#FFF0CA', alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
+  confirmationHaloInformativo: { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A' },
   alertEmoji: { fontSize: 40, color: colors.primaryTeal, fontWeight: '700' },
   confirmationTitle: { fontSize: 28, lineHeight: 34 },
+  confirmationTitleInformativo: { color: '#B45309' },
   followUp: { gap: spacing.md, marginTop: spacing.sm },
 });
