@@ -210,12 +210,13 @@ class CommunicationUseCases:
                 "full_name": caregiver.full_name if caregiver else "Mamá Elena",
                 "relationship": caregiver.relationship if caregiver else "Madre",
             },
+            # LOPDP: sin un consentimiento registrado no se presume ningún permiso.
             "consent": {
-                "share_realtime_location": consent.share_realtime_location if consent else True,
-                "share_biometrics_and_kawsay": consent.share_biometrics_and_kawsay if consent else True,
-                "emergency_ecu911_escalation": consent.emergency_ecu911_escalation if consent else True,
-                "sms_fallback_enabled": consent.sms_fallback_enabled if consent else True,
-                "is_active": consent.is_active if consent else True,
+                "share_realtime_location": consent.share_realtime_location if consent else False,
+                "share_biometrics_and_kawsay": consent.share_biometrics_and_kawsay if consent else False,
+                "emergency_ecu911_escalation": consent.emergency_ecu911_escalation if consent else False,
+                "sms_fallback_enabled": consent.sms_fallback_enabled if consent else False,
+                "is_active": consent.is_active if consent else False,
             },
             "telemetry": {
                 "heart_rate_bpm": telemetry.heart_rate_bpm if telemetry else 78,
