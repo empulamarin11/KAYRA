@@ -53,8 +53,10 @@ def test_dominio_acepta_comandos_validos_de_portadora_y_cuidadora() -> None:
         (RolAsistente.PORTADORA, "AVISAR_CIRCULO"),
         (RolAsistente.PORTADORA, "MODO_SILENCIOSO"),
         (RolAsistente.PORTADORA, "ENVIAR_ABRAZO"),
+        (RolAsistente.PORTADORA, "ENVIAR_BESO"),
         (RolAsistente.CUIDADORA, "VER_UBICACION"),
         (RolAsistente.CUIDADORA, "ENVIAR_ABRAZO"),
+        (RolAsistente.CUIDADORA, "ENVIAR_BESO"),
         (RolAsistente.CUIDADORA, "REVISAR_SOLICITUDES"),
         (RolAsistente.CUIDADORA, "SOLICITAR_LLAMADA"),
     )
