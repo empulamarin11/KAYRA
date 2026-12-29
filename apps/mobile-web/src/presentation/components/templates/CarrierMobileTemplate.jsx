@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { AlertBanner } from '../molecules/AlertBanner.jsx';
+import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLauncher.jsx';
 import { BottomNavigationBar } from '../organisms/BottomNavigationBar.jsx';
 import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 
@@ -14,6 +15,7 @@ export const CarrierMobileTemplate = ({
                                           onSwitchRole,
                                           children,
                                           immersive = false,
+                                          showAssistantLauncher = true,
                                       }) => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
@@ -39,6 +41,17 @@ export const CarrierMobileTemplate = ({
                 ) : null}
 
                 <View style={styles.mainColumn}>
+                    {!immersive && showAssistantLauncher ? (
+                        <View style={styles.topUtility}>
+                            <View style={styles.topUtilityRow}>
+                                <AsistenteOkeyKayraLauncher
+                                    role="Portadora"
+                                    style={styles.headerAssistantLauncher}
+                                />
+                            </View>
+                        </View>
+                    ) : null}
+
                     {immersive ? (
                         <View style={styles.immersiveContent}>{children}</View>
                     ) : (
@@ -91,6 +104,30 @@ const styles = StyleSheet.create({
     },
     immersiveContent: {
         flex: 1,
+    },
+    topUtility: {
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
+        backgroundColor: colors.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.borderLight,
+    },
+    topUtilityRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: spacing.sm,
+        flexWrap: 'wrap',
+    },
+    headerAssistantLauncher: {
+        minHeight: 34,
+        marginLeft: 'auto',
+        paddingHorizontal: spacing.sm,
+        gap: spacing.xs,
+        backgroundColor: colors.mintTint,
+        borderColor: '#99F6E4',
+        shadowOpacity: 0,
+        elevation: 0,
     },
     scroll: {
         flex: 1,
