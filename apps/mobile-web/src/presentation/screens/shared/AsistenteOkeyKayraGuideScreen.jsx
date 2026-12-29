@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { ChevronLeft, Mic } from 'lucide-react-native';
+import { ChevronLeft, Heart, Mic } from 'lucide-react-native';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
@@ -17,24 +17,24 @@ const PILL_WAVE_HEIGHTS = [6.5, 12.2, 20.2, 14.4, 7.2];
 const GUIDE_ORB_WAVE_HEIGHTS = [21, 38, 56, 30, 16];
 
 /**
- * Pantalla fiel a los marcos A1 · Asistente Okey KAYRA · Guía (#29:212)
- * y B1 · Asistente Okey KAYRA · Guía (#29:420).
- * Mantiene conectadas las acciones reales del hook (avisar, enviar abrazo, repetir guía y volver).
+ * Pantalla de Guía de Okey KAYRA (A1 #29:212 / B1 #29:420) orientada a comandos por voz:
+ * muestra como accesos rápidos las acciones reales que también pueden decirse hablando
+ * (Avisar, Enviar abrazo, Enviar beso y Volver), sin opción de "Leer en voz alta".
  */
 export const AsistenteOkeyKayraGuideScreen = ({
   role = 'Portadora',
   disabled = false,
   onAlert,
   onSendHug,
-  onRepeat,
+  onSendKiss,
   onBack,
   onClose,
 }) => {
   const isCaregiver = role === 'Cuidadora';
   const title = isCaregiver ? 'Estás en En Vivo' : 'Estás en Hoy';
   const description = isCaregiver
-    ? 'Mira la ruta de Camila, lee sus mensajes o envíale un abrazo.'
-    : 'Cuenta cómo te sientes, manda un mensaje o avisa a mamá.';
+    ? 'Di en voz alta o toca: Avisar a Camila, Enviar abrazo o Enviar beso.'
+    : 'Di en voz alta o toca: Avisar a mamá, Enviar abrazo o Enviar beso.';
 
   const actions = [
     {
@@ -52,11 +52,11 @@ export const AsistenteOkeyKayraGuideScreen = ({
       onPress: onSendHug,
     },
     {
-      id: 'repeat',
-      label: 'Repetir guía',
+      id: 'kiss',
+      label: 'Enviar beso',
       tone: 'mint',
-      icon: 'speaker',
-      onPress: onRepeat,
+      icon: 'kiss',
+      onPress: onSendKiss,
     },
     {
       id: 'back',
@@ -93,7 +93,7 @@ export const AsistenteOkeyKayraGuideScreen = ({
         </View>
 
         <Typography variant="micro" color="#115E59" align="center" style={styles.overline}>
-          GUÍA VISUAL
+          GUÍA DE VOZ
         </Typography>
         <Typography variant="display" color="#163C36" align="center" style={styles.title}>
           {title}
@@ -217,25 +217,8 @@ const GuideCommandIcon = ({ name, color }) => {
       </Svg>
     );
   }
-  if (name === 'speaker') {
-    return (
-      <Svg width={32} height={32} viewBox="0 0 32 32" fill="none">
-        <Path
-          d="M5 12H10L17 6V26L10 20H5V12Z"
-          stroke={color}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M22 12C22.98 13.1 23.53 14.52 23.53 16C23.53 17.48 22.98 18.9 22 20M25 9C26.83 10.87 27.86 13.38 27.86 16C27.86 18.62 26.83 21.13 25 23"
-          stroke={color}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    );
+  if (name === 'kiss') {
+    return <Heart size={26} color={color} strokeWidth={2.2} />;
   }
   return <ChevronLeft size={24} color={color} strokeWidth={2.4} />;
 };

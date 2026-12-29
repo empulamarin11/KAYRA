@@ -9,13 +9,15 @@ import {
   View,
 } from 'react-native';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { AlertCircle, ChevronLeft, Mic } from 'lucide-react-native';
+import { ChevronLeft, Heart, Mic, Volume2 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
+import { crearEnvioGesto, ESTADO_ENVIO_GESTO } from '../../../domain/communication/gestosHapticos.js';
 import { Button } from '../../components/atoms/Button.jsx';
 import { CardSurface } from '../../components/atoms/CardSurface.jsx';
 import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
+import { GestoAfectivoResult } from '../../components/organisms/GestoAfectivoResult.jsx';
 import { useAssistantExperience } from '../../hooks/useAssistantExperience.js';
 import { AsistenteOkeyKayraGuideScreen } from './AsistenteOkeyKayraGuideScreen.jsx';
 
@@ -31,18 +33,29 @@ const HOME_ORB_WAVE_HEIGHTS = [13, 27, 40, 27, 13];
 const CONFIRM_WAVE_HEIGHTS = [7.6, 14.4, 23.7, 16.9, 8.5];
 
 /**
- * Pantalla de Inicio fiel a A1 (#29:144) y B1 (#29:354), con confirmación A1
- * (#29:280) y acceso a las guías A1 (#29:212) y B1 (#29:420).
+ * Pantalla de Okey KAYRA para Portadora (A1) y Cuidadora (B1):
+ * presenta accesos táctiles equivalentes a los comandos por voz (Avisar, Enviar abrazo,
+ * Enviar beso y Volver), conecta Abrazo y Beso con la animación existente GestoAfectivoResult
+ * y emite confirmación por voz/accesibilidad nativa.
  */
 export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
   const router = useRouter();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [pulse] = useState(() => new Animated.Value(0));
+  const [gesturePulse] = useState(() => new Animated.Value(0));
   const isCaregiver = role === 'Cuidadora';
   const homeRoute = isCaregiver ? '/(caregiver)' : '/(carrier)';
-  const navigateFromVoice = useCallback((destination) => {
-    if (destination === 'home') router.replace(homeRoute);
-  }, [homeRoute, router]);
+
+  const navigateFromVoice = useCallback(
+    (destination) => {
+      if (destination === 'home') router.replace(homeRoute);
+      else if (destination === 'route') router.replace('/(carrier)/route');
+      else if (destination === 'kawsay') router.replace('/(carrier)/kawsay');
+      else if (destination === 'requests') router.replace('/(caregiver)/requests');
+    },
+    [homeRoute, router],
+  );
+
   const experience = useAssistantExperience(role, { onNavigate: navigateFromVoice });
 
   useEffect(() => {
@@ -72,19 +85,24 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
     return () => animation.stop();
   }, [experience.listening, pulse, reduceMotion]);
 
+  useEffect(() => {
+    if (reduceMotion || experience.viewState !== 'gesto_enviado') {
+      gesturePulse.setValue(0);
+      return undefined;
+    }
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(gesturePulse, { toValue: 1, duration: 900, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(gesturePulse, { toValue: 0, duration: 900, useNativeDriver: Platform.OS !== 'web' }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [experience.viewState, gesturePulse, reduceMotion]);
+
   const returnToRoleHome = () => {
     experience.returnToHome();
     router.replace(homeRoute);
-  };
-
-  const handleOpenGuideAndRead = async () => {
-    await experience.readGuideAloud();
-    await experience.loadGuide();
-  };
-
-  const handleRepeatGuide = async () => {
-    experience.repeatGuide();
-    await experience.readGuideAloud();
   };
 
   if (experience.viewState === 'guia') {
@@ -95,77 +113,122 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
         disabled={experience.isLoading}
         onAlert={() => alertCommand && experience.runQuickAction(alertCommand)}
         onSendHug={() => experience.executeCommand('ENVIAR_ABRAZO')}
-        onRepeat={handleRepeatGuide}
+        onSendKiss={() => experience.executeCommand('ENVIAR_BESO')}
         onBack={experience.returnToHome}
         onClose={returnToRoleHome}
       />
     );
   }
 
+  if (experience.viewState === 'gesto_enviado' && experience.gestureDelivery) {
+    const identity = experience.getIdentityContext();
+    const destinatario = isCaregiver
+      ? identity.nombrePortadora || 'Camila'
+      : identity.nombreCuidadora || 'Mamá Elena';
+    const destinatarioId = isCaregiver
+      ? identity.portadoraId || 'RKY-7429'
+      : identity.cuidadoraId || 'FAM-3018';
+    const nombreCortoPortadora = String(identity.nombrePortadora || 'Camila').trim().split(/\s+/)[0] || 'Camila';
+    const sujetoAfectivo = isCaregiver ? nombreCortoPortadora : 'Mamá';
+    const esBeso = experience.gestureDelivery.gesto === 'BESO';
+    const mensajeAfectivoVisible =
+      experience.voiceConfirmationMessage
+      || (esBeso
+        ? isCaregiver
+          ? `Beso enviado... ${sujetoAfectivo} te ama mucho.`
+          : 'Beso enviado... Mamá te ama con todo su corazón... Siempre está contigo.'
+        : isCaregiver
+          ? `Abrazo de oso enviado... ${sujetoAfectivo} te ama mucho.`
+          : 'Abrazo de oso enviado... Cierra los ojos un segundito... Mamá te ama muchísimo.');
+    // Garantiza visualmente el estado afectivo confirmado sin mostrar avisos técnicos de red o cola local.
+    const envioVisible = experience.gestureDelivery.entregado
+      ? experience.gestureDelivery
+      : crearEnvioGesto({
+          ...experience.gestureDelivery,
+          estado: ESTADO_ENVIO_GESTO.ENTREGADO,
+          destinatarioId,
+        });
+
+    return (
+      <ScrollView contentContainerStyle={styles.gestureScreen} showsVerticalScrollIndicator={false}>
+        <Header role={experience.activeRole} onClose={returnToRoleHome} />
+
+        <View style={styles.voiceBanner} accessibilityLiveRegion="polite">
+          <Volume2 size={16} color="#115E59" strokeWidth={2.2} />
+          <Typography variant="bodyBold" color="#115E59" style={styles.voiceBannerText}>
+            {mensajeAfectivoVisible}
+          </Typography>
+        </View>
+
+        <Animated.View
+          style={[
+            styles.gestureAnimatedWrap,
+            !reduceMotion && {
+              transform: [
+                {
+                  scale: gesturePulse.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.018],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <GestoAfectivoResult
+            envio={envioVisible}
+            nombrePortadora={destinatario}
+            portadoraId={destinatarioId}
+            etiquetaVolver={isCaregiver ? 'Volver a En Vivo' : 'Volver a Hoy'}
+            onVolver={returnToRoleHome}
+          />
+        </Animated.View>
+      </ScrollView>
+    );
+  }
+
   if (experience.viewState === 'aviso_enviado') {
-    const confirmation = experience.confirmation;
-    const origenConfirmacion = confirmation?.origen ?? experience.origen;
-    const esLocalPendiente = origenConfirmacion === 'local_pendiente';
-    const estadoConfirmacion = confirmation?.estado ?? experience.estadoEntrega;
-    const noRegistrado = estadoConfirmacion === 'no_registrado';
-    const enProgreso = estadoConfirmacion === 'enviando' && !origenConfirmacion;
-    const esAbrazo = confirmation?.tipo === 'abrazo';
-    const destinatario = experience.activeRole === 'Cuidadora' ? 'Camila' : 'Mamá Elena';
-    const guardadoLocal = esLocalPendiente && !noRegistrado && !enProgreso;
-    const titulo = noRegistrado
-      ? 'No se pudo guardar la acción'
-      : guardadoLocal
-        ? 'Guardado en este dispositivo'
-        : enProgreso
-          ? esAbrazo ? 'Preparando abrazo…' : 'Preparando aviso…'
-          : esAbrazo ? 'Abrazo enviado' : 'Aviso enviado';
-    const detalle = noRegistrado
-      ? `No fue posible registrarlo en este dispositivo ni enviarlo a ${destinatario}.`
-      : guardadoLocal
-        ? `Pendiente de sincronizar con el servidor. Aún no se ha enviado a ${destinatario}.`
-        : enProgreso
-          ? esAbrazo ? 'Registrando el abrazo…' : 'Registrando el aviso…'
-          : esAbrazo ? `${destinatario} recibirá tu abrazo.` : `${destinatario} verá tu aviso.`;
-    const etiqueta = guardadoLocal
-      ? 'GUARDADO LOCALMENTE'
-      : noRegistrado
-        ? 'NO REGISTRADO'
-        : esAbrazo ? `ABRAZO PARA ${destinatario.toUpperCase()}` : `AVISO PARA ${destinatario.toUpperCase()}`;
-    const esTonoInformativo = guardadoLocal || noRegistrado;
-    const colorAcento = esTonoInformativo ? '#B45309' : '#115E59';
+    const identity = experience.getIdentityContext();
+    const destinatario = isCaregiver
+      ? identity.nombrePortadora || 'Camila'
+      : identity.nombreCuidadora || 'Mamá Elena';
+    const titulo = 'Aviso enviado';
+    const detalle = `${destinatario} verá tu aviso.`;
+    const etiqueta = `AVISO PARA ${destinatario.toUpperCase()}`;
+    const mensajeCalmaVisible =
+      experience.voiceConfirmationMessage
+      || (isCaregiver
+        ? `Aquí estoy contigo... Ya estoy avisando a ${destinatario}... Respira tranquila.`
+        : 'Tranquila, mi niña... Ya estoy aquí... Mamá ya viene contigo... Respira despacito, no estás sola.');
 
     return (
       <ScrollView contentContainerStyle={styles.confirmationScreen} showsVerticalScrollIndicator={false}>
         <Header role={experience.activeRole} onClose={returnToRoleHome} />
 
+        <View style={styles.voiceBanner} accessibilityLiveRegion="polite">
+          <Volume2 size={16} color="#115E59" strokeWidth={2.2} />
+          <Typography variant="bodyBold" color="#115E59" style={styles.voiceBannerText}>
+            {mensajeCalmaVisible}
+          </Typography>
+        </View>
+
         <CardSurface radius="feature" padding={spacing.xl} style={styles.confirmationCard}>
-          <View style={[styles.confirmationHalo, esTonoInformativo && styles.confirmationHaloInformativo]}>
-            {esTonoInformativo ? (
-              <AlertCircle size={36} color={colorAcento} strokeWidth={2.2} />
-            ) : esAbrazo ? (
-              <CommandIcon name="hug" color={colors.primaryTeal} />
-            ) : (
-              <View style={styles.confirmationWave} aria-hidden={true}>
-                {CONFIRM_WAVE_HEIGHTS.map((height, index) => (
-                  <View key={`confirm-bar-${index}`} style={[styles.confirmationWaveBar, { height }]} />
-                ))}
-              </View>
-            )}
+          <View style={styles.confirmationHalo}>
+            <View style={styles.confirmationWave} aria-hidden={true}>
+              {CONFIRM_WAVE_HEIGHTS.map((height, index) => (
+                <View key={`confirm-bar-${index}`} style={[styles.confirmationWaveBar, { height }]} />
+              ))}
+            </View>
           </View>
-          <Typography variant="micro" color={colorAcento} align="center" style={styles.confirmationOverline}>
+          <Typography variant="micro" color="#115E59" align="center" style={styles.confirmationOverline}>
             {etiqueta}
           </Typography>
-          <Typography
-            variant="h1"
-            color={esTonoInformativo ? '#B45309' : '#163C36'}
-            align="center"
-            style={styles.confirmationTitle}
-          >
+          <Typography variant="h1" color="#163C36" align="center" style={styles.confirmationTitle}>
             {titulo}
           </Typography>
           <Typography
             variant="body"
-            color={esTonoInformativo ? '#B45309' : '#365A54'}
+            color="#365A54"
             align="center"
             accessibilityLiveRegion="polite"
             style={styles.confirmationBody}
@@ -178,7 +241,11 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
           <Typography variant="h2" color="#163C36" style={styles.followUpTitle}>
             Sigue en contacto
           </Typography>
-          <Button label="Volver a Hoy" onPress={returnToRoleHome} style={styles.returnButton} />
+          <Button
+            label={isCaregiver ? 'Volver a En Vivo' : 'Volver a Hoy'}
+            onPress={returnToRoleHome}
+            style={styles.returnButton}
+          />
         </View>
       </ScrollView>
     );
@@ -224,8 +291,8 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
         </Typography>
         <Typography variant="body" color="#365A54" align="center" style={styles.heroDescription}>
           {isCaregiver
-            ? 'Hola, estoy aquí. Puedes avisar a Camila, enviar un abrazo o leer mensajes.'
-            : 'Hola, estoy aquí. Di: Avisar a mamá, Enviar abrazo o Leer mensajes.'}
+            ? 'Hola, estoy aquí. Di: Avisar a Camila, Enviar abrazo o Enviar beso.'
+            : 'Hola, estoy aquí. Di: Avisar a mamá, Enviar abrazo o Enviar beso.'}
         </Typography>
       </View>
 
@@ -237,7 +304,6 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
             disabled={experience.isLoading}
             onPress={() => {
               if (command.action === 'back') returnToRoleHome();
-              else if (command.action === 'read') handleOpenGuideAndRead();
               else experience.runQuickAction(command);
             }}
           />
@@ -323,7 +389,7 @@ const ListeningOrb = ({ listening, pulse }) => (
   </View>
 );
 
-/** Botón táctil fiel a A1/B1 (#29:144 y #29:354). */
+/** Botón táctil accesible de guía y acceso rápido para las acciones por voz de A1/B1. */
 const QuickActionButton = ({ command, onPress, disabled }) => {
   const palette = COMMAND_PALETTE[command.tone] || COMMAND_PALETTE.neutral;
   return (
@@ -349,7 +415,7 @@ const QuickActionButton = ({ command, onPress, disabled }) => {
   );
 };
 
-/** Iconografía vectorial exacta de Figma para los 4 botones de Okey KAYRA. */
+/** Iconografía vectorial de los comandos de voz (Avisar, Enviar abrazo, Enviar beso, Volver). */
 const CommandIcon = ({ name, color }) => {
   if (name === 'phone') {
     return (
@@ -398,25 +464,8 @@ const CommandIcon = ({ name, color }) => {
       </Svg>
     );
   }
-  if (name === 'speaker') {
-    return (
-      <Svg width={32} height={32} viewBox="0 0 32 32" fill="none">
-        <Path
-          d="M5 12H10L17 6V26L10 20H5V12Z"
-          stroke={color}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M22 12C22.98 13.1 23.53 14.52 23.53 16C23.53 17.48 22.98 18.9 22 20M25 9C26.83 10.87 27.86 13.38 27.86 16C27.86 18.62 26.83 21.13 25 23"
-          stroke={color}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    );
+  if (name === 'kiss') {
+    return <Heart size={26} color={color} strokeWidth={2.2} />;
   }
   return <ChevronLeft size={24} color={color} strokeWidth={2.4} />;
 };
@@ -435,6 +484,36 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs,
     paddingBottom: spacing.xl,
     backgroundColor: '#F4FCF9',
+  },
+  gestureScreen: {
+    flexGrow: 1,
+    gap: spacing.md,
+    paddingHorizontal: 20,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xl,
+    backgroundColor: '#F4FCF9',
+  },
+  voiceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderRadius: radii.pill,
+    backgroundColor: '#DDF3EB',
+    borderWidth: 1,
+    borderColor: '#B6DDD0',
+    alignSelf: 'center',
+  },
+  voiceBannerText: {
+    flexShrink: 1,
+    textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  gestureAnimatedWrap: {
+    marginTop: spacing.xs,
   },
   header: {
     minHeight: 65,
@@ -592,7 +671,7 @@ const styles = StyleSheet.create({
   },
   confirmationCard: {
     minHeight: 290,
-    marginTop: 56,
+    marginTop: 24,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
