@@ -1,93 +1,129 @@
-import React from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { BookOpen, Sparkles } from 'lucide-react-native';
-import { colors, getViewportFormat, radii, spacing } from '../../../infrastructure/theme/tokens.js';
+import { Mic, Square } from 'lucide-react-native';
+import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { BadgePill } from '../../components/atoms/BadgePill.jsx';
-import { CardSurface } from '../../components/atoms/CardSurface.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { HeaderGreeting } from '../../components/molecules/HeaderGreeting.jsx';
-import { DirectCareActionsPanel } from '../../components/organisms/DirectCareActionsPanel.jsx';
-import { EmotionCheckInPanel } from '../../components/organisms/EmotionCheckInPanel.jsx';
+
+const FRASES_DIARIAS = [
+    'Hoy es un buen día para ir con calma, un paso a la vez. ✨',
+    'No tienes que poder con todo hoy; respirar también es avanzar. 💚',
+    'Tu ritmo es suficiente. Tómate este momento para ti. 🌿',
+    'Está bien pedir un respiro. Aquí tienes un espacio tranquilo. ✨',
+    'Cada pequeño paso cuenta, incluso en los días pesados. 💚',
+];
 
 export const CarrierTodayScreen = () => {
-    const { width } = useWindowDimensions();
-    const format = getViewportFormat(width);
-    const isWide = format !== '9:16';
     const router = useRouter();
+
+    const currentUser = useKayraStore(
+        (s) => s.currentUser || s.user || s.activeUser || null
+    );
     const snapshot = useKayraStore((s) => s.snapshot);
     const submitEmotionCheckIn = useKayraStore((s) => s.submitEmotionCheckIn);
-    const sendCareRequest = useKayraStore((s) => s.sendCareRequest);
 
-    const navigateSafe = (path) => {
+    const [escuchando, setEscuchando] = useState(false);
+    const [respuestaCorta, setRespuestaCorta] = useState('');
+
+    const nombreUsuario = useMemo(() => {
+        const crudo =
+            currentUser?.first_name ||
+            currentUser?.full_name ||
+            currentUser?.username ||
+            snapshot?.carrier?.full_name ||
+            'Usuario';
+
+        return crudo.trim().split(/\s+/)[0];
+    }, [currentUser, snapshot]);
+    const inicial = nombreUsuario.slice(0, 1).toUpperCase();
+    const tieneVinculo = Boolean(snapshot?.caregiver?.full_name && snapshot?.caregiver?.id);
+    const puntos = snapshot?.gamification?.calm_points ?? 0;
+
+    const fraseDelDia = useMemo(() => {
+        const idx = new Date().getDate() % FRASES_DIARIAS.length;
+        return FRASES_DIARIAS[idx];
+    }, []);
+
+    const irAMiId = () => {
         try {
-            router.push(path);
+            router.push('/mi-id');
         } catch {
-            // Ruta pendiente en el siguiente módulo
+            // Ruta pendiente
         }
+    };
+
+    const alternarMicrofono = () => {
+        if (!escuchando) {
+            setRespuestaCorta('');
+            setEscuchando(true);
+            return;
+        }
+
+        setEscuchando(false);
+        if (submitEmotionCheckIn) {
+            submitEmotionCheckIn('voice_checkin');
+        }
+        setRespuestaCorta('Te escucho. Un abrazo grande para hoy 🫂');
     };
 
     return (
         <View style={styles.root}>
-            <CardSurface tone="surface" radius="feature" padding={spacing.lg} style={styles.heroCard}>
-                {/* Nivel 1: Saludo y vínculo a ancho completo (sin encimarse) */}
-                <HeaderGreeting
-                    name={snapshot.carrier.full_name}
-                    subtitle={`Conectada con ${snapshot.caregiver.full_name}`}
-                    initials={snapshot.carrier.full_name.slice(0, 1).toUpperCase()}
-                />
+            {/* Encabezado */}
+            <View style={styles.header}>
+                <Pressable onPress={irAMiId} style={styles.headerLeft}>
+                    <HeaderGreeting
+                        name={nombreUsuario}
+                        subtitle={tieneVinculo ? '● En tu círculo' : '○ Sin vínculo aún'}
+                        initials={inicial}
+                    />
+                </Pressable>
 
-                <View style={styles.heroDivider} />
+                <BadgePill label={`✨ ${puntos} pts`} tone="amber" />
+            </View>
 
-                {/* Nivel 2: Puntos a la izquierda + Asistente y Guía alineados a la derecha */}
-                <View style={styles.heroFooter}>
-                    <BadgePill label={`✨ ${snapshot.gamification.calm_points} pts`} tone="amber" />
+            {/* Centro: solo pregunta + micrófono con halo orgánico */}
+            <View style={styles.centerBlock}>
+                <Typography variant="display" color={colors.textPrimary} style={styles.question}>
+                    ¿Cómo te sientes hoy?
+                </Typography>
 
-                    <View style={styles.quickActions}>
-                        <Pressable
-                            onPress={() => navigateSafe('/assistant')}
-                            style={({ pressed }) => [styles.assistantBtn, pressed && styles.btnPressed]}
-                        >
-                            <Sparkles size={14} color={colors.white} />
-                            <Typography variant="captionBold" color={colors.white}>
-                                Asistente
-                            </Typography>
-                        </Pressable>
+                <Pressable
+                    onPress={alternarMicrofono}
+                    accessibilityRole="button"
+                    accessibilityLabel={escuchando ? 'Detener grabación' : 'Grabar audio'}
+                    style={({ pressed }) => [styles.haloWrap, pressed && styles.pressed]}
+                >
+                    <View style={[styles.haloOuter, escuchando && styles.haloActiveOuter]} />
+                    <View style={[styles.haloMid, escuchando && styles.haloActiveMid]} />
+                    <View style={[styles.haloInner, escuchando && styles.haloActiveInner]} />
 
-                        <Pressable
-                            onPress={() => navigateSafe('/guide')}
-                            style={({ pressed }) => [styles.guideBtn, pressed && styles.btnPressed]}
-                        >
-                            <BookOpen size={14} color={colors.primaryTeal} />
-                            <Typography variant="captionBold" color={colors.primaryTeal}>
-                                Guía
-                            </Typography>
-                        </Pressable>
+                    <View style={[styles.micBtn, escuchando && styles.micBtnRecording]}>
+                        {escuchando ? (
+                            <Square size={30} color={colors.white} fill={colors.white} />
+                        ) : (
+                            <Mic size={40} color={colors.white} strokeWidth={2.2} />
+                        )}
                     </View>
-                </View>
-            </CardSurface>
+                </Pressable>
 
-            <View style={[styles.columns, isWide && styles.columnsWide]}>
-                <View style={[styles.col, isWide && { flex: 1.1 }]}>
-                    <EmotionCheckInPanel
-                        selectedEmotion={snapshot.latest_emotion}
-                        onSelectEmotion={submitEmotionCheckIn}
-                    />
-                </View>
+                {respuestaCorta ? (
+                    <Typography variant="body" color={colors.primaryTeal} style={styles.reply}>
+                        {respuestaCorta}
+                    </Typography>
+                ) : null}
+            </View>
 
-                <View style={[styles.col, isWide && { flex: 0.9 }]}>
-                    <DirectCareActionsPanel
-                        caregiverName={snapshot.caregiver.full_name}
-                        onNeedToTalk={() => sendCareRequest('need_to_talk')}
-                        onAccompanyRoute={() => sendCareRequest('accompany_route')}
-                    />
-                    <CardSurface tone="mint" radius="card" padding={spacing.md}>
-                        <Typography variant="caption" color={colors.primaryTeal}>
-                            💚 Tu aviso llega al instante a {snapshot.caregiver.full_name}.
-                        </Typography>
-                    </CardSurface>
-                </View>
+            {/* Pie: frase diaria limpia, sin tarjeta */}
+            <View style={styles.footer}>
+                <Typography variant="body" color={colors.textPrimary} style={styles.quote}>
+                    {fraseDelDia}
+                </Typography>
+                <Typography variant="caption" color={colors.textSecondary} style={styles.brand}>
+                    KAYRA · Tu espacio seguro
+                </Typography>
             </View>
         </View>
     );
@@ -95,58 +131,95 @@ export const CarrierTodayScreen = () => {
 
 const styles = StyleSheet.create({
     root: {
-        gap: spacing.lg,
+        flex: 1,
+        justifyContent: 'space-between',
+        paddingVertical: spacing.md,
+        gap: spacing.xl,
     },
-    heroCard: {
-        gap: spacing.md,
-    },
-    heroDivider: {
-        height: 1,
-        backgroundColor: colors.borderLight,
-    },
-    heroFooter: {
+    header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: spacing.sm,
     },
-    quickActions: {
-        flexDirection: 'row',
+    headerLeft: { flex: 1 },
+    centerBlock: {
+        flex: 1,
         alignItems: 'center',
-        gap: spacing.xs + 2,
+        justifyContent: 'center',
+        gap: spacing.xl,
     },
-    assistantBtn: {
-        flexDirection: 'row',
+    question: {
+        fontSize: 28,
+        lineHeight: 34,
+        textAlign: 'center',
+        fontWeight: '700',
+    },
+    haloWrap: {
+        width: 264,
+        height: 264,
         alignItems: 'center',
-        gap: 5,
-        height: 32,
+        justifyContent: 'center',
+    },
+    haloOuter: {
+        position: 'absolute',
+        width: 256,
+        height: 256,
+        borderRadius: 112,
+        backgroundColor: 'rgba(15, 118, 110, 0.08)',
+        transform: [{ rotate: '12deg' }],
+    },
+    haloMid: {
+        position: 'absolute',
+        width: 204,
+        height: 204,
+        borderRadius: 88,
+        backgroundColor: 'rgba(15, 118, 110, 0.14)',
+        transform: [{ rotate: '-18deg' }],
+    },
+    haloInner: {
+        position: 'absolute',
+        width: 154,
+        height: 154,
+        borderRadius: 68,
+        backgroundColor: 'rgba(15, 118, 110, 0.22)',
+        transform: [{ rotate: '8deg' }],
+    },
+    haloActiveOuter: { backgroundColor: 'rgba(180, 83, 75, 0.10)' },
+    haloActiveMid: { backgroundColor: 'rgba(180, 83, 75, 0.18)' },
+    haloActiveInner: { backgroundColor: 'rgba(180, 83, 75, 0.28)' },
+    micBtn: {
+        width: 104,
+        height: 104,
+        borderRadius: radii.pill,
         backgroundColor: colors.primaryTeal,
-        paddingHorizontal: spacing.md,
-        borderRadius: radii.pill,
-    },
-    guideBtn: {
-        flexDirection: 'row',
         alignItems: 'center',
-        gap: 5,
-        height: 32,
-        backgroundColor: colors.mintTint,
-        borderWidth: 1,
-        borderColor: '#99F6E4',
-        paddingHorizontal: spacing.md,
-        borderRadius: radii.pill,
+        justifyContent: 'center',
+        shadowColor: colors.primaryTeal,
+        shadowOpacity: 0.28,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: 10 },
+        elevation: 6,
     },
-    btnPressed: {
-        opacity: 0.85,
-        transform: [{ scale: 0.98 }],
+    micBtnRecording: { backgroundColor: '#B4534B' },
+    pressed: { transform: [{ scale: 0.96 }] },
+    reply: {
+        textAlign: 'center',
+        paddingHorizontal: spacing.lg,
+        fontWeight: '600',
     },
-    columns: {
-        gap: spacing.lg,
+    footer: {
+        alignItems: 'center',
+        paddingHorizontal: spacing.lg,
+        gap: spacing.xs,
     },
-    columnsWide: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
+    quote: {
+        textAlign: 'center',
+        fontSize: 16,
+        lineHeight: 22,
     },
-    col: {
-        gap: spacing.lg,
+    brand: {
+        textAlign: 'center',
+        opacity: 0.75,
     },
 });
