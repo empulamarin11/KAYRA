@@ -89,12 +89,16 @@ export class AssistantApiAdapter {
   }
 
   /**
-   * Distingue backend apagado o ruta aún no integrada de errores funcionales reales.
+   * Distingue backend apagado, timeout, 5xx o ruta aún no integrada de rechazos reales.
+   * HTTP 403/422 son decisiones del dominio y nunca activan el respaldo local.
    * @param {Error} error - Fallo de fetch o respuesta HTTP.
    * @returns {boolean} Verdadero cuando el respaldo local debe activarse.
    */
   _debeUsarRespaldo(error) {
-    return [404, 405].includes(error?.status) || ['TypeError', 'AbortError', 'NetworkError'].includes(error?.name);
+    const status = Number(error?.status);
+    if (Number.isFinite(status) && status >= 500 && status <= 599) return true;
+    if ([404, 405, 408].includes(status)) return true;
+    return ['TypeError', 'AbortError', 'TimeoutError', 'NetworkError'].includes(error?.name);
   }
 
   /**
@@ -105,22 +109,41 @@ export class AssistantApiAdapter {
   async interpretarComando(comando) {
     const payload = traducirComandoAlTransporte(comando);
     let resultado;
+    let origen;
+    let confirmadoPorServidor;
+    let estado;
     try {
       const respuesta = await this._solicitar('/assistant/commands', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       resultado = traducirRespuestaComandoAlDominio(respuesta);
+      origen = 'remoto';
+      confirmadoPorServidor = true;
+      estado = 'registrado';
     } catch (error) {
       // 403/422 expresan una decisión del dominio; no deben ocultarse como falta de conectividad.
       if ([403, 422].includes(error?.status)) {
         resultado = traducirRespuestaComandoAlDominio(error.payload);
         if (!resultado?.respuesta) throw error;
+        origen = 'remoto';
+        confirmadoPorServidor = false;
+        estado = 'rechazado';
       } else {
         if (!this._debeUsarRespaldo(error)) throw error;
         resultado = AsistenteOkeyKayra.interpretar(comando);
+        origen = 'local_pendiente';
+        confirmadoPorServidor = false;
+        estado = 'pendiente_sincronizacion';
       }
     }
+
+    const resultadoConEntrega = Object.freeze({
+      ...resultado,
+      origen,
+      confirmadoPorServidor,
+      estado,
+    });
 
     if (comando.rol === 'Portadora' && comando.intencion === 'ENVIAR_ABRAZO' && resultado?.respuesta?.reconocida) {
       await this._guardarUltimaActividadPortadora({
@@ -128,10 +151,12 @@ export class AssistantApiAdapter {
         portadoraId: comando.portadoraId,
         cuidadoraId: comando.cuidadoraId,
         mensaje: 'Camila te envió un abrazo.',
-        estado: 'registrado',
+        estado,
+        origen,
+        confirmadoPorServidor,
       });
     }
-    return resultado;
+    return resultadoConEntrega;
   }
 
   /**
@@ -163,7 +188,12 @@ export class AssistantApiAdapter {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      confirmacion = traducirAvisoAlDominio(respuesta);
+      confirmacion = Object.freeze({
+        ...traducirAvisoAlDominio(respuesta),
+        origen: 'remoto',
+        confirmadoPorServidor: true,
+        estado: 'registrado',
+      });
     } catch (error) {
       if (!this._debeUsarRespaldo(error)) throw error;
       let guardado = false;
@@ -185,6 +215,9 @@ export class AssistantApiAdapter {
         mensaje: guardado
           ? 'Aviso guardado localmente y pendiente de sincronización; no se ha enviado SMS.'
           : 'No fue posible registrar el aviso; no se ha enviado SMS.',
+        origen: 'local_pendiente',
+        confirmadoPorServidor: false,
+        estado: guardado ? 'pendiente_sincronizacion' : 'no_registrado',
       });
     }
 
@@ -194,7 +227,9 @@ export class AssistantApiAdapter {
         portadoraId: aviso.portadoraId,
         cuidadoraId: aviso.cuidadoraId || null,
         mensaje: aviso.mensaje,
-        estado: confirmacion.registrado ? 'registrado' : 'pendiente',
+        estado: confirmacion.estado,
+        origen: confirmacion.origen,
+        confirmadoPorServidor: confirmacion.confirmadoPorServidor,
       });
     }
     return confirmacion;
