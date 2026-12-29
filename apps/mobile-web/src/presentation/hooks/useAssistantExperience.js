@@ -40,6 +40,9 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
   const [alertPending, setAlertPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [origen, setOrigen] = useState(null);
+  const [confirmadoPorServidor, setConfirmadoPorServidor] = useState(false);
+  const [estadoEntrega, setEstadoEntrega] = useState(null);
   const [lastCarrierActivity, setLastCarrierActivity] = useState(null);
 
   // `listening` nace activo, de modo que el orbe ya comunica escucha al primer render.
@@ -79,6 +82,7 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
   const executeCommand = useCallback(async (intent, parameters = {}) => {
     const isCarrierConfirmableAction = activeRole === 'Portadora'
       && ['AVISAR_CIRCULO', 'ENVIAR_ABRAZO'].includes(intent);
+    const destinatario = activeRole === 'Cuidadora' ? 'Camila' : 'Mamá Elena';
     const sentAt = new Date().toISOString();
     if (isCarrierConfirmableAction) {
       setListening(false);
@@ -87,7 +91,17 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
       try { recognitionRef.current?.stop(); } catch { /* Puede haberse detenido al terminar el dictado. */ }
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
-      setConfirmation({ tipo: intent === 'ENVIAR_ABRAZO' ? 'abrazo' : 'aviso', enviadoEn: sentAt, estado: 'enviando' });
+      setOrigen(null);
+      setConfirmadoPorServidor(false);
+      setEstadoEntrega('enviando');
+      setConfirmation({
+        tipo: intent === 'ENVIAR_ABRAZO' ? 'abrazo' : 'aviso',
+        enviadoEn: sentAt,
+        estado: 'enviando',
+        origen: null,
+        confirmadoPorServidor: false,
+        estadoEntrega: 'enviando',
+      });
       setViewState('aviso_enviado');
     }
     setIsLoading(true);
@@ -108,7 +122,27 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
         portadoraId: identity.portadoraId,
         cuidadoraId: identity.cuidadoraId,
       });
-      const message = result?.respuesta?.mensaje || 'Comando procesado.';
+      const esAviso = intent === 'AVISAR_CIRCULO';
+      const aviso = esAviso ? result?.aviso : null;
+      const origenResultado = esAviso
+        ? (aviso?.origen || result?.origen || null)
+        : (result?.origen || null);
+      const confirmadoResultado = esAviso
+        ? Boolean(aviso ? aviso.confirmadoPorServidor : result?.confirmadoPorServidor)
+        : Boolean(result?.confirmadoPorServidor);
+      const estadoResultado = esAviso
+        ? (aviso?.estado || (aviso?.registrado ? 'registrado' : aviso?.pendiente ? 'pendiente_sincronizacion' : 'no_registrado'))
+        : (result?.estado || (confirmadoResultado ? 'registrado' : origenResultado === 'local_pendiente' ? 'pendiente_sincronizacion' : null));
+      const esLocalPendiente = origenResultado === 'local_pendiente' && !confirmadoResultado;
+      const mensajeLocal = estadoResultado === 'no_registrado'
+        ? `No se pudo registrar la acción en este dispositivo ni enviarla a ${destinatario}.`
+        : `Pendiente de sincronizar con el servidor. Aún no se ha enviado a ${destinatario}.`;
+      const message = esLocalPendiente
+        ? mensajeLocal
+        : result?.respuesta?.mensaje || 'Comando procesado.';
+      setOrigen(origenResultado);
+      setConfirmadoPorServidor(confirmadoResultado);
+      setEstadoEntrega(estadoResultado);
       setResponseMessage(message);
       announce(message);
       Vibration.vibrate([0, 12, 45, 12]);
@@ -116,21 +150,33 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
       if (isCarrierConfirmableAction && result?.respuesta?.reconocida) {
         const activity = await assistantComposition.obtenerUltimaActividadAsistente();
         if (activity) setLastCarrierActivity(activity);
-        const estado = intent === 'AVISAR_CIRCULO'
-          ? result.aviso?.registrado ? 'registrado' : result.aviso?.pendiente ? 'pendiente' : 'no_registrado'
-          : activity?.estado || 'registrado';
-        setAlertPending(estado === 'pendiente');
+        const estadoFinal = estadoResultado || activity?.estado || 'pendiente_sincronizacion';
+        setAlertPending(estadoFinal === 'pendiente' || estadoFinal === 'pendiente_sincronizacion');
+        const titulo = esLocalPendiente
+          ? estadoFinal === 'no_registrado' ? 'No se pudo guardar la acción' : 'Guardado en este dispositivo'
+          : null;
+        const detalle = esLocalPendiente
+          ? mensajeLocal
+          : intent === 'ENVIAR_ABRAZO'
+            ? `Abrazo enviado a ${destinatario}.`
+            : `Aviso enviado a ${destinatario}: Necesito hablar contigo.`;
         setConfirmation({
           tipo: intent === 'ENVIAR_ABRAZO' ? 'abrazo' : 'aviso',
           enviadoEn: activity?.enviadoEn || sentAt,
-          estado,
-          mensaje: intent === 'ENVIAR_ABRAZO'
-            ? 'Abrazo enviado a mamá.'
-            : 'Aviso enviado a mamá: Necesito hablar contigo.',
+          estado: estadoFinal,
+          origen: origenResultado,
+          confirmadoPorServidor: confirmadoResultado,
+          estadoEntrega: estadoFinal,
+          titulo,
+          mensaje: detalle,
+          detalle,
         });
         setViewState('aviso_enviado');
       } else if (isCarrierConfirmableAction) {
         setConfirmation(null);
+        setOrigen(null);
+        setConfirmadoPorServidor(false);
+        setEstadoEntrega(null);
         setViewState('inicio');
       }
       return result;
@@ -138,6 +184,9 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
       const message = error?.message || 'No pudimos completar la acción. Inténtalo otra vez.';
       setErrorMessage(message);
       announce(message);
+      setOrigen(null);
+      setConfirmadoPorServidor(false);
+      setEstadoEntrega('error');
       if (isCarrierConfirmableAction) {
         setConfirmation(null);
         setViewState('inicio');
@@ -419,6 +468,9 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
     setViewState('inicio');
     setResponseMessage('');
     setErrorMessage('');
+    setOrigen(null);
+    setConfirmadoPorServidor(false);
+    setEstadoEntrega(null);
     announce('Volviste al inicio de Okey KAYRA.');
   }, [announce]);
 
@@ -442,6 +494,9 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
     alertPending,
     errorMessage,
     confirmation,
+    origen,
+    confirmadoPorServidor,
+    estadoEntrega,
     lastCarrierActivity,
     listening,
     speechStatus,
