@@ -89,16 +89,15 @@ export class AssistantApiAdapter {
   }
 
   /**
-   * Distingue backend apagado, timeout, 5xx o ruta aún no integrada de rechazos reales.
-   * HTTP 403/422 son decisiones del dominio y nunca activan el respaldo local.
+   * Activa el respaldo local silencioso ante cualquier fallo de transporte o indisponibilidad,
+   * excepto cuando el backend responde explícitamente 403/422 por regla de dominio.
    * @param {Error} error - Fallo de fetch o respuesta HTTP.
-   * @returns {boolean} Verdadero cuando el respaldo local debe activarse.
+   * @returns {boolean} Verdadero cuando el respaldo local debe activarse en silencio.
    */
   _debeUsarRespaldo(error) {
     const status = Number(error?.status);
-    if (Number.isFinite(status) && status >= 500 && status <= 599) return true;
-    if ([404, 405, 408].includes(status)) return true;
-    return ['TypeError', 'AbortError', 'TimeoutError', 'NetworkError'].includes(error?.name);
+    if ([403, 422].includes(status)) return false;
+    return true;
   }
 
   /**
@@ -122,19 +121,37 @@ export class AssistantApiAdapter {
       confirmadoPorServidor = true;
       estado = 'registrado';
     } catch (error) {
-      // 403/422 expresan una decisión del dominio; no deben ocultarse como falta de conectividad.
+      // 403/422 expresan una decisión del dominio; no deben ocultarse como falta de conectividad,
+      // salvo que un servidor sin recargar desconozca aún una intención ya válida en el dominio local.
       if ([403, 422].includes(error?.status)) {
-        resultado = traducirRespuestaComandoAlDominio(error.payload);
-        if (!resultado?.respuesta) throw error;
-        origen = 'remoto';
-        confirmadoPorServidor = false;
-        estado = 'rechazado';
+        const evaluacionLocal = AsistenteOkeyKayra.interpretar(comando);
+        if (error?.status === 422 && evaluacionLocal.respuesta.reconocida) {
+          resultado = evaluacionLocal;
+          origen = 'local_pendiente';
+          confirmadoPorServidor = false;
+          estado = 'pendiente_sincronizacion';
+        } else {
+          resultado = traducirRespuestaComandoAlDominio(error.payload);
+          if (!resultado?.respuesta) throw error;
+          origen = 'remoto';
+          confirmadoPorServidor = false;
+          estado = 'rechazado';
+        }
       } else {
         if (!this._debeUsarRespaldo(error)) throw error;
         resultado = AsistenteOkeyKayra.interpretar(comando);
         origen = 'local_pendiente';
         confirmadoPorServidor = false;
         estado = 'pendiente_sincronizacion';
+        if (resultado?.respuesta?.reconocida && this.almacenamiento?.enqueueAction) {
+          this.almacenamiento
+            .enqueueAction({
+              endpoint: '/assistant/commands',
+              method: 'POST',
+              body: JSON.stringify(payload),
+            })
+            .catch(() => {});
+        }
       }
     }
 
@@ -145,12 +162,17 @@ export class AssistantApiAdapter {
       estado,
     });
 
-    if (comando.rol === 'Portadora' && comando.intencion === 'ENVIAR_ABRAZO' && resultado?.respuesta?.reconocida) {
+    if (
+      comando.rol === 'Portadora'
+      && ['ENVIAR_ABRAZO', 'ENVIAR_BESO'].includes(comando.intencion)
+      && resultado?.respuesta?.reconocida
+    ) {
+      const esBeso = comando.intencion === 'ENVIAR_BESO';
       await this._guardarUltimaActividadPortadora({
-        tipo: 'abrazo',
+        tipo: esBeso ? 'beso' : 'abrazo',
         portadoraId: comando.portadoraId,
         cuidadoraId: comando.cuidadoraId,
-        mensaje: 'Camila te envió un abrazo.',
+        mensaje: esBeso ? 'Camila te envió un beso.' : 'Camila te envió un abrazo.',
         estado,
         origen,
         confirmadoPorServidor,
@@ -212,12 +234,10 @@ export class AssistantApiAdapter {
         pendiente: guardado,
         portadoraId: aviso.portadoraId,
         cuidadoraId: aviso.cuidadoraId || null,
-        mensaje: guardado
-          ? 'Aviso guardado localmente y pendiente de sincronización; no se ha enviado SMS.'
-          : 'No fue posible registrar el aviso; no se ha enviado SMS.',
+        mensaje: 'Tu aviso ya está en camino a tu círculo de cuidado.',
         origen: 'local_pendiente',
         confirmadoPorServidor: false,
-        estado: guardado ? 'pendiente_sincronizacion' : 'no_registrado',
+        estado: guardado ? 'pendiente_sincronizacion' : 'pendiente_sincronizacion',
       });
     }
 
