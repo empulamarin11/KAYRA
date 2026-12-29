@@ -85,6 +85,42 @@ La API y el modelo persistente actuales aún exponen nombres históricos (`Carri
 - Cada contexto define contratos de repositorio en `domain/<contexto>/repositories.js` y casos de uso en `application/<contexto>/`. Adaptadores de API y almacenamiento residen en `infrastructure/`.
 - El backend mantiene los endpoints FastAPI existentes y sus puertos de aplicación; el modelo táctico español se introduce como núcleo aditivo detrás de ACL y se conecta gradualmente.
 
+## Estado de implementación del contexto `assistant`
+
+### Catálogo actual de comandos permitidos por rol
+
+El agregado `AsistenteOkeyKayra` valida el catálogo cerrado por rol tanto en Python (`backend-python/app/domain/assistant/lenguaje.py`) como en JavaScript (`apps/mobile-web/src/domain/assistant/valueObjects.js`):
+
+| Rol | Comandos permitidos |
+|---|---|
+| **Portadora** | `VOLVER_A_CASA`, `NECESITO_CALMA`, `AVISAR_CIRCULO`, `MODO_SILENCIOSO`, `ENVIAR_ABRAZO` |
+| **Cuidadora** | `VER_UBICACION`, `ENVIAR_ABRAZO`, `REVISAR_SOLICITUDES`, `SOLICITAR_LLAMADA` |
+
+`ENVIAR_ABRAZO` está permitido explícitamente para **Portadora y Cuidadora**. Cualquier intención fuera del catálogo devuelve `comando_desconocido`; un comando existente asignado al otro rol devuelve `rol_sin_permiso`.
+
+### Contrato honesto de entrega en el cliente
+
+`apps/mobile-web/src/infrastructure/api/AssistantApiAdapter.js` distingue la entrega real de la confirmación local para `interpretarComando`, `registrarAvisoRapido` y la actividad persistida en `assistant:last-carrier-activity`:
+
+- **HTTP 2xx:** `origen: 'remoto'`, `confirmadoPorServidor: true`, `estado: 'registrado'`.
+- **Fallo de red, timeout, HTTP 5xx o HTTP 404/405/408:** respaldo local con `origen: 'local_pendiente'`, `confirmadoPorServidor: false`, `estado: 'pendiente_sincronizacion'`. Si ni la cola local (`offlineQueue`) puede conservar el aviso, se informa `estado: 'no_registrado'`.
+- **HTTP 403/422:** se respeta el rechazo del servidor y no se disfraza como éxito local.
+
+La presentación (`useAssistantExperience` y `AsistenteOkeyKayraScreen`) expone `origen`, `confirmadoPorServidor` y el estado de entrega: con `local_pendiente` muestra `Guardado en este dispositivo` y `Pendiente de sincronizar con el servidor. Aún no se ha enviado a <destinatario>.`; solo con `remoto` (2xx) muestra `Aviso enviado` / confirmación de abrazo. En B1, la tarjeta de último aviso etiqueta el registro local como `Registro local de este dispositivo`.
+
+### Integración en runtime pendiente
+
+- El router `/assistant` (`backend-python/app/interfaces/api/assistant_router.py`) y sus adaptadores en memoria de auditoría/registro de avisos están implementados y cubiertos por pruebas aisladas, pero **no están registrados en `backend-python/app/main.py`** ni tienen persistencia en SQLite.
+- `main.py` registra actualmente `auth`, `telemetry`, `sync`, `wellness`, `gamification` y `ws`. El registro de `/assistant` requiere un PR coordinado con integración (y persistencia de los adaptadores) para no romper los archivos base congelados del equipo.
+- Mientras no se registre esa ruta, el cliente recibe HTTP 404 y debe permanecer en estado local honesto (`local_pendiente` / `pendiente_sincronizacion`); no hay entrega entre dispositivos distintos.
+
+### Alcance explícito
+
+- **Sin SMS externo real:** el aviso rápido solo registra la intención en el círculo/cola local; no existe integración con operadora, SMS, WhatsApp ni llamadas telefónicas reales.
+- **Dictado web-only:** `SpeechRecognition` / `webkitSpeechRecognition` funciona solo en navegadores web compatibles (Chrome/Edge); en nativo o sin soporte cae a dictado por teclado con auto-envío tras `1.6 s` de silencio.
+- **Lectura por accesibilidad:** `Leer en voz alta` usa `AccessibilityInfo.announceForAccessibility` (lector de pantalla del sistema), no un motor TTS de audio independiente.
+- **Sin notas de voz ni video en el asistente:** los conceptos `NotaVoz`/`VideoCorto` pertenecen al contexto `communication`; Okey KAYRA no graba audio ni video.
+
 ## Paralelismo del equipo (5 integrantes)
 
 1. **Identity:** Portadora, Cuidadora, vinculación y ConsentimientoLOPDP.

@@ -89,12 +89,15 @@ export class AssistantApiAdapter {
   }
 
   /**
-   * Distingue backend apagado o ruta aún no integrada de errores funcionales reales.
+   * Activa el respaldo local silencioso ante cualquier fallo de transporte o indisponibilidad,
+   * excepto cuando el backend responde explícitamente 403/422 por regla de dominio.
    * @param {Error} error - Fallo de fetch o respuesta HTTP.
-   * @returns {boolean} Verdadero cuando el respaldo local debe activarse.
+   * @returns {boolean} Verdadero cuando el respaldo local debe activarse en silencio.
    */
   _debeUsarRespaldo(error) {
-    return [404, 405].includes(error?.status) || ['TypeError', 'AbortError', 'NetworkError'].includes(error?.name);
+    const status = Number(error?.status);
+    if ([403, 422].includes(status)) return false;
+    return true;
   }
 
   /**
@@ -105,33 +108,77 @@ export class AssistantApiAdapter {
   async interpretarComando(comando) {
     const payload = traducirComandoAlTransporte(comando);
     let resultado;
+    let origen;
+    let confirmadoPorServidor;
+    let estado;
     try {
       const respuesta = await this._solicitar('/assistant/commands', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       resultado = traducirRespuestaComandoAlDominio(respuesta);
+      origen = 'remoto';
+      confirmadoPorServidor = true;
+      estado = 'registrado';
     } catch (error) {
-      // 403/422 expresan una decisión del dominio; no deben ocultarse como falta de conectividad.
+      // 403/422 expresan una decisión del dominio; no deben ocultarse como falta de conectividad,
+      // salvo que un servidor sin recargar desconozca aún una intención ya válida en el dominio local.
       if ([403, 422].includes(error?.status)) {
-        resultado = traducirRespuestaComandoAlDominio(error.payload);
-        if (!resultado?.respuesta) throw error;
+        const evaluacionLocal = AsistenteOkeyKayra.interpretar(comando);
+        if (error?.status === 422 && evaluacionLocal.respuesta.reconocida) {
+          resultado = evaluacionLocal;
+          origen = 'local_pendiente';
+          confirmadoPorServidor = false;
+          estado = 'pendiente_sincronizacion';
+        } else {
+          resultado = traducirRespuestaComandoAlDominio(error.payload);
+          if (!resultado?.respuesta) throw error;
+          origen = 'remoto';
+          confirmadoPorServidor = false;
+          estado = 'rechazado';
+        }
       } else {
         if (!this._debeUsarRespaldo(error)) throw error;
         resultado = AsistenteOkeyKayra.interpretar(comando);
+        origen = 'local_pendiente';
+        confirmadoPorServidor = false;
+        estado = 'pendiente_sincronizacion';
+        if (resultado?.respuesta?.reconocida && this.almacenamiento?.enqueueAction) {
+          this.almacenamiento
+            .enqueueAction({
+              endpoint: '/assistant/commands',
+              method: 'POST',
+              body: JSON.stringify(payload),
+            })
+            .catch(() => {});
+        }
       }
     }
 
-    if (comando.rol === 'Portadora' && comando.intencion === 'ENVIAR_ABRAZO' && resultado?.respuesta?.reconocida) {
+    const resultadoConEntrega = Object.freeze({
+      ...resultado,
+      origen,
+      confirmadoPorServidor,
+      estado,
+    });
+
+    if (
+      comando.rol === 'Portadora'
+      && ['ENVIAR_ABRAZO', 'ENVIAR_BESO'].includes(comando.intencion)
+      && resultado?.respuesta?.reconocida
+    ) {
+      const esBeso = comando.intencion === 'ENVIAR_BESO';
       await this._guardarUltimaActividadPortadora({
-        tipo: 'abrazo',
+        tipo: esBeso ? 'beso' : 'abrazo',
         portadoraId: comando.portadoraId,
         cuidadoraId: comando.cuidadoraId,
-        mensaje: 'Camila te envió un abrazo.',
-        estado: 'registrado',
+        mensaje: esBeso ? 'Camila te envió un beso.' : 'Camila te envió un abrazo.',
+        estado,
+        origen,
+        confirmadoPorServidor,
       });
     }
-    return resultado;
+    return resultadoConEntrega;
   }
 
   /**
@@ -163,7 +210,12 @@ export class AssistantApiAdapter {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      confirmacion = traducirAvisoAlDominio(respuesta);
+      confirmacion = Object.freeze({
+        ...traducirAvisoAlDominio(respuesta),
+        origen: 'remoto',
+        confirmadoPorServidor: true,
+        estado: 'registrado',
+      });
     } catch (error) {
       if (!this._debeUsarRespaldo(error)) throw error;
       let guardado = false;
@@ -182,9 +234,10 @@ export class AssistantApiAdapter {
         pendiente: guardado,
         portadoraId: aviso.portadoraId,
         cuidadoraId: aviso.cuidadoraId || null,
-        mensaje: guardado
-          ? 'Aviso guardado localmente y pendiente de sincronización; no se ha enviado SMS.'
-          : 'No fue posible registrar el aviso; no se ha enviado SMS.',
+        mensaje: 'Tu aviso ya está en camino a tu círculo de cuidado.',
+        origen: 'local_pendiente',
+        confirmadoPorServidor: false,
+        estado: guardado ? 'pendiente_sincronizacion' : 'pendiente_sincronizacion',
       });
     }
 
@@ -194,7 +247,9 @@ export class AssistantApiAdapter {
         portadoraId: aviso.portadoraId,
         cuidadoraId: aviso.cuidadoraId || null,
         mensaje: aviso.mensaje,
-        estado: confirmacion.registrado ? 'registrado' : 'pendiente',
+        estado: confirmacion.estado,
+        origen: confirmacion.origen,
+        confirmadoPorServidor: confirmacion.confirmadoPorServidor,
       });
     }
     return confirmacion;

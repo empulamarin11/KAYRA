@@ -38,6 +38,8 @@ export const crearComposicionAsistente = (dependencias = {}) => {
         cuidadoraId: snapshot.caregiver.unique_id,
         nombrePortadora: snapshot.carrier.full_name,
         nombreCuidadora: snapshot.caregiver.full_name,
+        generoPortadora: snapshot.carrier?.genero || snapshot.carrier?.gender || snapshot.carrier?.sexo || null,
+        generoCuidadora: snapshot.caregiver?.genero || snapshot.caregiver?.gender || snapshot.caregiver?.sexo || null,
       });
     }),
     /** Consulta por composition la última actividad de Portadora guardada por el adaptador. */

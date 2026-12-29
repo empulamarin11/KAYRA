@@ -14,7 +14,7 @@ import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLaunc
  * lanzador Okey KAYRA en el encabezado de las demás rutas; recibe la navegación y dispara sus eventos.
  * encabezadoPropio: en el teléfono, la pantalla dibuja su encabezado, sus avisos y su desplazamiento (Figma "Solicitudes y avisos").
  */
-export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, immersive = false, showAssistantLauncher = true, encabezadoPropio = false, }) => {
+export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, immersive = false, showAssistantLauncher = true, encabezadoPropio = false, showTopUtility = true, }) => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isMobile = format === '9:16';
@@ -30,7 +30,7 @@ export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitc
         {!isMobile && !immersive ? (<ResponsiveSidebarNav tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} role="caregiver" uniqueId={caregiverId} onSwitchRole={onSwitchRole} onOpenSimulator={() => setSimulatorOpen(true)}/>) : null}
 
         <View style={styles.mainColumn}>
-          {!immersive && !pantallaCompleta ? (
+          {!immersive && !pantallaCompleta && showTopUtility ? (
             <View style={styles.topUtility}>
               <View style={styles.topUtilityRow}>
                 <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
