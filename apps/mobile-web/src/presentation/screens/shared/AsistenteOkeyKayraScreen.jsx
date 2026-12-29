@@ -2,40 +2,41 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
+import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { AlertCircle, ChevronLeft, Mic } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { Button } from '../../components/atoms/Button.jsx';
 import { CardSurface } from '../../components/atoms/CardSurface.jsx';
+import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { useAssistantExperience } from '../../hooks/useAssistantExperience.js';
 import { AsistenteOkeyKayraGuideScreen } from './AsistenteOkeyKayraGuideScreen.jsx';
 
 const COMMAND_PALETTE = Object.freeze({
-  rose: { background: '#FCE4E8', foreground: '#9E1C36' },
-  peach: { background: '#FDF0DC', foreground: '#0E6F68' },
-  mint: { background: '#E3F4EE', foreground: '#0E5A54' },
-  neutral: { background: '#F5F7F6', foreground: '#0E5A54' },
+  rose: { background: '#FCE5E9', foreground: '#871937', iconColor: '#9F1239' },
+  peach: { background: '#FFF0DD', foreground: '#5B3D20', iconColor: '#0F766E' },
+  mint: { background: '#DDF3EB', foreground: '#115E59', iconColor: '#115E59' },
+  neutral: { background: '#F1F8F5', foreground: '#115E59', iconColor: '#115E59' },
 });
+
+const PILL_WAVE_HEIGHTS = [6.5, 12.2, 20.2, 14.4, 7.2];
+const HOME_ORB_WAVE_HEIGHTS = [13, 27, 40, 27, 13];
+const CONFIRM_WAVE_HEIGHTS = [7.6, 14.4, 23.7, 16.9, 8.5];
 
 /**
  * Pantalla de Inicio fiel a A1 (#29:144) y B1 (#29:354), con confirmación A1
- * (#29:280) y acceso a sus guías. El rol viene de Expo Router y el estado/respuestas
- * de los casos de uso llegan por useAssistantExperience; los botones ejecutan acción,
- * lectura accesible, guía, navegación o despliegue de consultas preventivas.
+ * (#29:280) y acceso a las guías A1 (#29:212) y B1 (#29:420).
  */
 export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
   const router = useRouter();
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [consultationOpen, setConsultationOpen] = useState(false);
-  const [questionText, setQuestionText] = useState('');
   const [pulse] = useState(() => new Animated.Value(0));
   const isCaregiver = role === 'Cuidadora';
   const homeRoute = isCaregiver ? '/(caregiver)' : '/(carrier)';
@@ -44,25 +45,29 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
   }, [homeRoute, router]);
   const experience = useAssistantExperience(role, { onNavigate: navigateFromVoice });
 
-  // Respeta la preferencia del dispositivo para reducir movimiento sin quitar el orbe.
   useEffect(() => {
     let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    }).catch(() => {});
-    return () => { mounted = false; };
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  // Enciende las ondas blancas solo mientras escucha, respetando la preferencia de movimiento.
   useEffect(() => {
     if (reduceMotion || !experience.listening) {
       pulse.setValue(0);
       return undefined;
     }
-    const animation = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: Platform.OS !== 'web' }),
-      Animated.timing(pulse, { toValue: 0, duration: 850, useNativeDriver: Platform.OS !== 'web' }),
-    ]));
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(pulse, { toValue: 0, duration: 850, useNativeDriver: Platform.OS !== 'web' }),
+      ]),
+    );
     animation.start();
     return () => animation.stop();
   }, [experience.listening, pulse, reduceMotion]);
@@ -72,20 +77,27 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
     router.replace(homeRoute);
   };
 
-  const submitQuestion = () => {
-    const question = questionText.trim();
-    if (!question) return;
-    experience.askPreventiveQuestion(question);
-    setQuestionText('');
+  const handleOpenGuideAndRead = async () => {
+    await experience.readGuideAloud();
+    await experience.loadGuide();
+  };
+
+  const handleRepeatGuide = async () => {
+    experience.repeatGuide();
+    await experience.readGuideAloud();
   };
 
   if (experience.viewState === 'guia') {
+    const alertCommand = experience.quickCommands[0];
     return (
       <AsistenteOkeyKayraGuideScreen
         role={experience.activeRole}
-        steps={experience.guideSteps}
+        disabled={experience.isLoading}
+        onAlert={() => alertCommand && experience.runQuickAction(alertCommand)}
+        onSendHug={() => experience.executeCommand('ENVIAR_ABRAZO')}
+        onRepeat={handleRepeatGuide}
         onBack={experience.returnToHome}
-        onRepeat={experience.repeatGuide}
+        onClose={returnToRoleHome}
       />
     );
   }
@@ -113,431 +125,534 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
         ? `Pendiente de sincronizar con el servidor. Aún no se ha enviado a ${destinatario}.`
         : enProgreso
           ? esAbrazo ? 'Registrando el abrazo…' : 'Registrando el aviso…'
-          : esAbrazo ? `${destinatario} recibirá tu abrazo.` : `${destinatario} verá tu aviso`;
+          : esAbrazo ? `${destinatario} recibirá tu abrazo.` : `${destinatario} verá tu aviso.`;
     const etiqueta = guardadoLocal
       ? 'GUARDADO LOCALMENTE'
       : noRegistrado
         ? 'NO REGISTRADO'
         : esAbrazo ? `ABRAZO PARA ${destinatario.toUpperCase()}` : `AVISO PARA ${destinatario.toUpperCase()}`;
     const esTonoInformativo = guardadoLocal || noRegistrado;
-    const colorAcento = esTonoInformativo ? '#B45309' : colors.primaryTeal;
+    const colorAcento = esTonoInformativo ? '#B45309' : '#115E59';
+
     return (
       <ScrollView contentContainerStyle={styles.confirmationScreen} showsVerticalScrollIndicator={false}>
-        <Header role={experience.activeRole} />
+        <Header role={experience.activeRole} onClose={returnToRoleHome} />
+
         <CardSurface radius="feature" padding={spacing.xl} style={styles.confirmationCard}>
           <View style={[styles.confirmationHalo, esTonoInformativo && styles.confirmationHaloInformativo]}>
-            {esAbrazo
-              ? <CommandIcon name="hug" color={colorAcento} />
-              : <Typography style={[styles.alertEmoji, { color: colorAcento }]}>{esTonoInformativo ? '!' : '✓'}</Typography>}
+            {esTonoInformativo ? (
+              <AlertCircle size={36} color={colorAcento} strokeWidth={2.2} />
+            ) : esAbrazo ? (
+              <CommandIcon name="hug" color={colors.primaryTeal} />
+            ) : (
+              <View style={styles.confirmationWave} aria-hidden={true}>
+                {CONFIRM_WAVE_HEIGHTS.map((height, index) => (
+                  <View key={`confirm-bar-${index}`} style={[styles.confirmationWaveBar, { height }]} />
+                ))}
+              </View>
+            )}
           </View>
-          <Typography variant="micro" color={colorAcento} align="center">
+          <Typography variant="micro" color={colorAcento} align="center" style={styles.confirmationOverline}>
             {etiqueta}
           </Typography>
-          <Typography variant="h1" align="center" style={[styles.confirmationTitle, esTonoInformativo && styles.confirmationTitleInformativo]}>
+          <Typography
+            variant="h1"
+            color={esTonoInformativo ? '#B45309' : '#163C36'}
+            align="center"
+            style={styles.confirmationTitle}
+          >
             {titulo}
           </Typography>
-          <Typography variant="body" color={esTonoInformativo ? '#B45309' : colors.mutedText} align="center" accessibilityLiveRegion="polite">
+          <Typography
+            variant="body"
+            color={esTonoInformativo ? '#B45309' : '#365A54'}
+            align="center"
+            accessibilityLiveRegion="polite"
+            style={styles.confirmationBody}
+          >
             {detalle}
           </Typography>
-          {confirmation?.estado === 'pendiente' && !esLocalPendiente ? (
-            <Typography variant="caption" color={colors.primaryTeal} align="center">
-              Pendiente de sincronización.
-            </Typography>
-          ) : null}
-          {confirmation?.enviadoEn ? (
-            <Typography variant="caption" color={colors.mutedText}>
-              {new Date(confirmation.enviadoEn).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
-            </Typography>
-          ) : null}
         </CardSurface>
+
         <View style={styles.followUp}>
-          <Button label="Volver a Hoy" onPress={returnToRoleHome} />
+          <Typography variant="h2" color="#163C36" style={styles.followUpTitle}>
+            Sigue en contacto
+          </Typography>
+          <Button label="Volver a Hoy" onPress={returnToRoleHome} style={styles.returnButton} />
         </View>
       </ScrollView>
     );
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Header role={experience.activeRole} />
+    <ScrollView contentContainerStyle={styles.screen} showsVerticalScrollIndicator={false}>
+      <Header role={experience.activeRole} onClose={returnToRoleHome} />
 
-        <View style={styles.hero}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={experience.listening ? 'Detener escucha y enviar lo reconocido' : 'Iniciar escucha de Okey KAYRA'}
-            accessibilityHint={experience.speechStatus === 'keyboard' ? 'Abre el dictado del teclado o envía el texto capturado.' : 'Toca mientras hablas para enviar la frase reconocida.'}
-            onPress={experience.toggleListening}
-            style={styles.orbTouch}
-          >
-            <View style={styles.listeningArea}>
-              {experience.listening ? (
-                <Animated.View
-                  aria-hidden={true}
-                  style={[
-                    styles.waveRing,
-                    {
-                      opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.38, 0.78] }),
-                      transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.1] }) }],
-                    },
-                  ]}
-                />
-              ) : null}
-              <ListeningOrb listening={experience.listening} pulse={pulse} />
-            </View>
-          </Pressable>
-          <Typography variant="micro" color={colors.primaryTeal} align="center">ASISTENTE</Typography>
-          <Typography variant="display" align="center" style={styles.heroTitle}>Okey KAYRA</Typography>
-          <Typography variant="body" color={colors.mutedText} align="center" style={styles.heroDescription}>
-            {isCaregiver
-              ? 'Hola, estoy aquí. Puedes avisar a Camila, enviar un abrazo o leer mensajes.'
-              : 'Hola, estoy aquí. Di: Avisar a mamá, Enviar abrazo o Leer mensajes.'}
-          </Typography>
-          {experience.speechStatus === 'speech' ? (
-            <Typography variant="caption" color={colors.primaryTeal} align="center" style={styles.voiceGuidance} accessibilityLiveRegion="polite">
-              {experience.listening
-                ? experience.transcript
-                  ? `Escuchando: «${experience.transcript}»...`
-                  : `Hola, estoy escuchando. Puedes decir: Avisar a ${isCaregiver ? 'Camila' : 'mamá'}, Enviar abrazo, Leer mensajes o Volver.`
-                : 'Toca el orbe para volver a escuchar.'}
-            </Typography>
-          ) : experience.speechStatus === 'detecting' ? (
-            <Typography variant="caption" color={colors.primaryTeal} align="center" style={styles.voiceGuidance}>
-              Hola, estoy escuchando. Puedes decir: Avisar, Enviar abrazo, Leer mensajes o Volver.
-            </Typography>
-          ) : (
-            <Pressable onPress={experience.openKeyboardFallback} accessibilityRole="button" style={styles.fallbackPrompt}>
-              <Typography variant="caption" color={colors.primaryTeal} align="center">
-                Toca para dictar con tu teclado; se enviará solo al terminar de hablar
-              </Typography>
-            </Pressable>
-          )}
-          {experience.fallbackInputOpen ? (
-            <TextInput
-              accessibilityLabel="Dictado de voz para Okey KAYRA"
-              accessibilityHint="Dicta con el micrófono del teclado. Se enviará al terminar de hablar."
-              autoFocus
-              value={experience.fallbackText}
-              onChangeText={experience.updateFallbackText}
-              onSubmitEditing={experience.sendFallbackText}
-              placeholder="Toca el micrófono del teclado para dictar"
-              placeholderTextColor="#77918B"
-              returnKeyType="send"
-              enterKeyHint="send"
-              submitBehavior="submit"
-              style={styles.fallbackInput}
-              selectionColor={colors.primaryTeal}
-            />
-          ) : null}
-          {experience.errorMessage ? (
-            <Typography variant="caption" color={colors.empathyCoral} align="center" accessibilityLiveRegion="assertive">{experience.errorMessage}</Typography>
-          ) : null}
-        </View>
-
-        {isCaregiver && experience.lastCarrierActivity ? (
-          <LastCarrierActivityCard
-            activity={experience.lastCarrierActivity}
-            onSendHug={() => experience.executeCommand('ENVIAR_ABRAZO')}
-            onRequestCall={() => experience.executeCommand('SOLICITAR_LLAMADA')}
-            loading={experience.isLoading}
-          />
-        ) : null}
-
-        <View style={styles.commandList}>
-          {experience.quickCommands.map((command) => (
-            <QuickActionButton
-              key={command.id}
-              command={command}
-              disabled={experience.isLoading}
-              onPress={() => {
-                if (command.action === 'back') returnToRoleHome();
-                else experience.runQuickAction(command);
-              }}
-            />
-          ))}
-        </View>
-
-        <View style={styles.consultation}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: consultationOpen }}
-            accessibilityLabel="¿Tienes una consulta sobre tu seguridad o descanso?"
-            onPress={() => setConsultationOpen((open) => !open)}
-            style={({ pressed }) => [styles.consultationPill, pressed && styles.pressed]}
-          >
-            <Typography variant="caption" color={colors.primaryTeal} style={styles.consultationLabel}>
-              ¿Tienes una consulta sobre tu seguridad o descanso?
-            </Typography>
-            <Typography variant="bodyBold" color={colors.primaryTeal}>{consultationOpen ? '−' : '+'}</Typography>
-          </Pressable>
-          {consultationOpen ? (
-            <View style={styles.consultationDetails}>
-              <Typography variant="caption" color={colors.mutedText}>
-                Elige una consulta preventiva. Okey KAYRA no sustituye una valoración de emergencia.
-              </Typography>
-              <View style={styles.questionList}>
-                <QuestionButton label="¿Voy por una zona segura?" onPress={() => experience.askPreventiveQuestion('¿Voy por una zona segura?')} />
-                <QuestionButton label="¿Cómo está mi descanso hoy?" onPress={() => experience.askPreventiveQuestion('¿Cómo está mi descanso hoy?')} />
-              </View>
-              <Typography variant="caption" color={colors.nightSlate}>¿Quieres preguntar algo puntual?</Typography>
-              <View style={styles.questionInputRow}>
-                <TextInput
-                  accessibilityLabel="Pregunta puntual sobre seguridad o descanso"
-                  value={questionText}
-                  onChangeText={setQuestionText}
-                  onSubmitEditing={submitQuestion}
-                  placeholder="Escribe tu consulta"
-                  placeholderTextColor="#77918B"
-                  returnKeyType="send"
-                  enterKeyHint="send"
-                  submitBehavior="submit"
-                  style={styles.questionInput}
-                  selectionColor={colors.primaryTeal}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Consultar a Okey KAYRA"
-                  disabled={!questionText.trim()}
-                  onPress={submitQuestion}
-                  style={({ pressed }) => [styles.askButton, pressed && styles.pressed, !questionText.trim() && styles.disabled]}
-                >
-                  <Typography variant="caption" color={colors.white}>Consultar</Typography>
-                </Pressable>
-              </View>
-              {experience.responseMessage ? (
-                <Typography variant="caption" color={colors.primaryTeal} accessibilityLiveRegion="polite">{experience.responseMessage}</Typography>
-              ) : null}
-              <Button
-                label="Ver guía paso a paso"
-                variant="ghost"
-                onPress={experience.loadGuide}
-                loading={experience.isLoading}
-                style={styles.guideLink}
+      <View style={styles.hero}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            experience.listening
+              ? 'Detener escucha y enviar lo reconocido'
+              : 'Iniciar escucha de Okey KAYRA'
+          }
+          onPress={experience.toggleListening}
+          style={styles.orbTouch}
+        >
+          <View style={styles.listeningArea}>
+            {experience.listening ? (
+              <Animated.View
+                aria-hidden={true}
+                style={[
+                  styles.waveRing,
+                  {
+                    opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.38, 0.78] }),
+                    transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1.06] }) }],
+                  },
+                ]}
               />
-            </View>
-          ) : null}
-          {experience.errorMessage ? (
-            <Typography variant="caption" color={colors.empathyCoral} accessibilityLiveRegion="assertive">{experience.errorMessage}</Typography>
-          ) : null}
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-};
+            ) : null}
+            <ListeningOrb listening={experience.listening} pulse={pulse} />
+          </View>
+        </Pressable>
 
-/** Encabezado de A1/B1: conserva el isotipo oficial, saludo, rol e identidad del prototipo. */
-const Header = ({ role }) => (
-  <View style={styles.header}>
-    <View style={styles.brandMark}><Typography variant="h2" color={colors.primaryTeal}>K</Typography></View>
-    <View style={styles.identity}>
-      <Typography variant="h2">{role === 'Cuidadora' ? 'Mamá Elena' : 'Hola, Camila'}</Typography>
-      <Typography variant="micro" color={colors.mutedText}>{role} · ID: {role === 'Cuidadora' ? 'FAM-3018' : 'RKY-7429'}</Typography>
-    </View>
-    <View style={styles.headerPill}><Typography variant="micro" color={colors.primaryTeal}>🎙️ Okey KAYRA</Typography></View>
-  </View>
-);
-
-/** Orbe orgánico A1/B1 hecho solo con View; cinco barras blancas se animan al escuchar. */
-const ListeningOrb = ({ listening, pulse }) => {
-  const barHeights = [14, 24, 36, 24, 14];
-  return (
-    <View style={styles.orbStack} aria-hidden={true}>
-      <View style={styles.orbBody}>
-        <View style={styles.orbHighlight} />
+        <Typography variant="micro" color="#115E59" align="center" style={styles.heroOverline}>
+          ASISTENTE
+        </Typography>
+        <Typography variant="display" color="#163C36" align="center" style={styles.heroTitle}>
+          Okey KAYRA
+        </Typography>
+        <Typography variant="body" color="#365A54" align="center" style={styles.heroDescription}>
+          {isCaregiver
+            ? 'Hola, estoy aquí. Puedes avisar a Camila, enviar un abrazo o leer mensajes.'
+            : 'Hola, estoy aquí. Di: Avisar a mamá, Enviar abrazo o Leer mensajes.'}
+        </Typography>
       </View>
-      <View style={styles.orbWaves} pointerEvents="none">
-        {barHeights.map((height, index) => (
-          <Animated.View
-            key={`onda-${index}`}
-            style={[
-              styles.audioBar,
-              { height },
-              {
-                opacity: listening ? 1 : 0.72,
-                transform: [{ scaleY: pulse.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.38 + index * 0.08, 0.82 + (2 - Math.abs(2 - index)) * 0.16],
-                }) }],
-              },
-            ]}
+
+      <View style={styles.commandList}>
+        {experience.quickCommands.map((command) => (
+          <QuickActionButton
+            key={command.id}
+            command={command}
+            disabled={experience.isLoading}
+            onPress={() => {
+              if (command.action === 'back') returnToRoleHome();
+              else if (command.action === 'read') handleOpenGuideAndRead();
+              else experience.runQuickAction(command);
+            }}
           />
         ))}
       </View>
+    </ScrollView>
+  );
+};
+
+/** Encabezado de A1/B1 con isotipo vectorial oficial KAYRA y píldora sin emojis. */
+const Header = ({ role, onClose }) => {
+  const isCaregiver = role === 'Cuidadora';
+  return (
+    <View style={styles.header}>
+      <View style={styles.brandMark}>
+        <KayraLogo size={34} />
+      </View>
+      <View style={styles.identity}>
+        <Typography variant="h1" color="#163C36" style={styles.headerName}>
+          {isCaregiver ? 'Mamá Elena' : 'Hola, Camila'}
+        </Typography>
+        <Typography variant="micro" color="#365A54" style={styles.headerMeta}>
+          {isCaregiver ? 'Cuidadora · ID: FAM-3018' : 'Portadora · ID: RKY-7429'}
+        </Typography>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Okey KAYRA"
+        onPress={onClose}
+        style={({ pressed }) => [styles.headerPill, pressed && styles.pressed]}
+      >
+        <View style={styles.pillWave} aria-hidden={true}>
+          {PILL_WAVE_HEIGHTS.map((height, index) => (
+            <View key={`header-bar-${index}`} style={[styles.pillBar, { height }]} />
+          ))}
+        </View>
+        <Mic size={13} color="#115E59" strokeWidth={2.2} />
+        <Typography variant="caption" color="#115E59" style={styles.pillText}>
+          Okey KAYRA
+        </Typography>
+      </Pressable>
     </View>
   );
 };
 
-/** Botón táctil fiel a A1/B1; recibe acción/tono del hook y no añade flecha a la derecha. */
+/** Orbe orgánico A1/B1 con degradado SVG oficial y cinco barras blancas animadas. */
+const ListeningOrb = ({ listening, pulse }) => (
+  <View style={styles.orbStack} aria-hidden={true}>
+    <View style={styles.orbBody}>
+      <Svg width={153} height={164} viewBox="0 0 153 164">
+        <Defs>
+          <LinearGradient id="homeOrbGrad" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0%" stopColor="#0F766E" />
+            <Stop offset="71%" stopColor="#10B981" />
+            <Stop offset="100%" stopColor="#10B981" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="153" height="164" fill="url(#homeOrbGrad)" />
+      </Svg>
+    </View>
+    <View style={styles.orbWaves} pointerEvents="none">
+      {HOME_ORB_WAVE_HEIGHTS.map((height, index) => (
+        <Animated.View
+          key={`onda-${index}`}
+          style={[
+            styles.audioBar,
+            { height },
+            {
+              opacity: listening ? 1 : 0.88,
+              transform: [
+                {
+                  scaleY: pulse.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 0.72 + (2 - Math.abs(2 - index)) * 0.22],
+                  }),
+                },
+              ],
+            },
+          ]}
+        />
+      ))}
+    </View>
+  </View>
+);
+
+/** Botón táctil fiel a A1/B1 (#29:144 y #29:354). */
 const QuickActionButton = ({ command, onPress, disabled }) => {
-  const palette = COMMAND_PALETTE[command.tone];
+  const palette = COMMAND_PALETTE[command.tone] || COMMAND_PALETTE.neutral;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={command.label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.commandButton, { backgroundColor: palette.background }, pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        styles.commandButton,
+        { backgroundColor: palette.background },
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+      ]}
     >
-      <CommandIcon name={command.icon} color={palette.foreground} />
-      <Typography variant="bodyBold" color={palette.foreground} style={styles.commandLabel}>{command.label}</Typography>
+      <View style={styles.iconSlot}>
+        <CommandIcon name={command.icon} color={palette.iconColor} />
+      </View>
+      <Typography variant="bodyBold" color={palette.foreground} style={styles.commandLabel}>
+        {command.label}
+      </Typography>
     </Pressable>
   );
 };
 
-/** Tarjeta B1 para la última actividad de Camila y sus dos respuestas por caso de uso. */
-const LastCarrierActivityCard = ({ activity, onSendHug, onRequestCall, loading }) => {
-  const isHug = activity.tipo === 'abrazo';
-  const sentTime = activity.enviadoEn
-    ? new Date(activity.enviadoEn).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })
-    : '';
-  const esRegistroLocal = activity.origen === 'local_pendiente';
-  const deliveryLabel = esRegistroLocal
-    ? 'Registro local de este dispositivo'
-    : activity.estado === 'pendiente' || activity.estado === 'pendiente_sincronizacion'
-      ? 'Pendiente de sincronización'
-      : 'Registrado en el círculo';
-
-  return (
-    <CardSurface radius="card" padding={spacing.md} style={styles.lastActivityCard}>
-      <View style={styles.lastActivityHeader}>
-        <View style={styles.lastActivityIcon}>
-          {isHug ? <CommandIcon name="hug" color={colors.primaryTeal} /> : <Typography variant="h2" color={colors.primaryTeal}>✓</Typography>}
-        </View>
-        <View style={styles.lastActivityText}>
-          <Typography variant="bodyBold">Último aviso recibido de Camila</Typography>
-          <Typography variant="caption" color={colors.mutedText}>{activity.mensaje}</Typography>
-        </View>
-      </View>
-      <View style={styles.lastActivityMeta}>
-        <Typography variant="micro" color={esRegistroLocal ? '#B45309' : colors.primaryTeal}>{deliveryLabel}</Typography>
-        {sentTime ? <Typography variant="micro" color={colors.mutedText}>{sentTime}</Typography> : null}
-      </View>
-      <Button label="Enviar abrazo de vuelta" variant="outline" onPress={onSendHug} disabled={loading} />
-      <Button label="Solicitar llamada" variant="outline" onPress={onRequestCall} disabled={loading} />
-    </CardSurface>
-  );
-};
-
-/** Iconografía A1/B1 construida solo con View para evitar el renderizador SVG en Web. */
+/** Iconografía vectorial exacta de Figma para los 4 botones de Okey KAYRA. */
 const CommandIcon = ({ name, color }) => {
   if (name === 'phone') {
     return (
-      <View style={styles.phoneIcon} aria-hidden={true}>
-        <View style={[styles.phoneReceiver, styles.phoneReceiverTop, { borderColor: color }]} />
-        <View style={[styles.phoneBridge, { borderColor: color }]} />
-        <View style={[styles.phoneReceiver, styles.phoneReceiverBottom, { borderColor: color }]} />
-      </View>
+      <Svg width={32} height={32} viewBox="0 0 32 32" fill="none">
+        <Path
+          d="M8 5H13L15 12L12 14C13 17 15 19 18 20L20 17L27 19V24C27 26 25 27 23 27C14 26 6 18 5 9C5 7 6 5 8 5Z"
+          stroke={color}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
     );
   }
   if (name === 'hug') {
     return (
-      <View style={styles.hugIcon} aria-hidden={true}>
-        <View style={[styles.hugHead, styles.hugHeadLeft]} />
-        <View style={[styles.hugHead, styles.hugHeadRight]} />
-        <View style={[styles.hugBody, styles.hugBodyLeft]} />
-        <View style={[styles.hugBody, styles.hugBodyRight]} />
-        <View style={[styles.hugArm, styles.hugArmLeft]} />
-        <View style={[styles.hugArm, styles.hugArmRight]} />
-      </View>
+      <Svg width={39} height={39} viewBox="0 0 39 39" fill="none">
+        <G transform="translate(4, 3.4)">
+          <Path
+            d="M7.56 0.06C10.6 -0.37 13.2 1.58 13.42 4.51C13.75 7.55 11.79 10.15 8.86 10.37C5.93 10.7 3.65 8.53 3.43 5.81C3.22 3.1 4.74 0.49 7.56 0.06Z"
+            fill="#0F766E"
+          />
+          <Path
+            d="M6.91 11.78C10.6 10.59 14.61 12.43 16.13 15.91C17.87 19.71 20.26 23.4 19.82 27.2C19.5 30.78 14.61 32.08 9.62 31.75C4.74 31.54 0.5 29.8 0.07 26C-0.36 22.31 1.15 13.95 6.91 11.78Z"
+            fill="#0F766E"
+          />
+        </G>
+        <G transform="translate(7.2, 5.4)">
+          <Path
+            d="M17.79 0.14C20.5 -0.51 23.54 1.12 24.09 4.05C24.74 6.98 22.89 9.59 20.07 10.13C17.25 10.67 14.64 8.72 14.21 6.11C13.77 3.51 15.08 0.79 17.79 0.14Z"
+            fill="#F59E0B"
+          />
+          <Path
+            d="M19.31 11.65C23.76 11.43 25.93 15.34 26.8 19.25C27.56 22.28 28.75 26.19 26.91 28.36C25.17 30.43 20.5 30.43 16.81 30.1C14.1 29.88 12.15 28.58 11.93 26.3C11.6 23.7 13.88 21.2 14.32 18.16C14.86 14.9 15.84 11.97 19.31 11.65Z"
+            fill="#F59E0B"
+          />
+          <Path
+            d="M13.56 21.85C16.92 23.37 21.81 22.28 24.3 20.11C24.09 23.26 20.61 26.19 16.38 26.41C14.64 26.52 12.91 26.19 12.04 25.65C12.26 24.35 12.91 23.04 13.56 21.85Z"
+            fill="#C66B43"
+          />
+          <Path
+            d="M22.02 14.9C23.87 15.12 24.95 16.86 24.19 18.81C22.78 22.5 18.01 24.24 13.34 24.24C8.78 24.24 3.9 22.72 0.97 20.11C-0.44 18.81 -0.23 16.97 1.08 16.21C2.16 15.45 3.35 15.99 4.66 16.86C7.37 18.7 10.41 19.46 13.56 19.25C16.6 19.14 18.66 18.16 19.74 16.32C20.29 15.34 21.05 14.8 22.02 14.9Z"
+            fill="#F59E0B"
+          />
+        </G>
+      </Svg>
     );
   }
   if (name === 'speaker') {
     return (
-      <View style={styles.speakerIcon} aria-hidden={true}>
-        <View style={[styles.speakerBox, { backgroundColor: color }]} />
-        <View style={[styles.speakerCone, { borderLeftColor: color }]} />
-        <View style={[styles.speakerWave, styles.speakerWaveInner, { borderRightColor: color }]} />
-        <View style={[styles.speakerWave, styles.speakerWaveOuter, { borderRightColor: color }]} />
-      </View>
+      <Svg width={32} height={32} viewBox="0 0 32 32" fill="none">
+        <Path
+          d="M5 12H10L17 6V26L10 20H5V12Z"
+          stroke={color}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M22 12C22.98 13.1 23.53 14.52 23.53 16C23.53 17.48 22.98 18.9 22 20M25 9C26.83 10.87 27.86 13.38 27.86 16C27.86 18.62 26.83 21.13 25 23"
+          stroke={color}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
     );
   }
-  return (
-    <View style={styles.backIcon} aria-hidden={true}>
-      <View style={[styles.backArrowArm, styles.backArrowTop, { backgroundColor: color }]} />
-      <View style={[styles.backArrowArm, styles.backArrowBottom, { backgroundColor: color }]} />
-    </View>
-  );
+  return <ChevronLeft size={24} color={color} strokeWidth={2.4} />;
 };
 
-/** Consulta de expansión discreta y preguntas preventivas del inicio A1/B1. */
-const QuestionButton = ({ label, onPress }) => (
-  <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.questionButton, pressed && styles.pressed]}>
-    <Typography variant="caption" color={colors.primaryTeal}>{label}</Typography>
-  </Pressable>
-);
-
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  screen: { flexGrow: 1, gap: spacing.md, paddingHorizontal: 20, paddingTop: spacing.xs, paddingBottom: spacing.xl, backgroundColor: '#F0FDF9' },
-  confirmationScreen: { flexGrow: 1, gap: spacing.lg, paddingHorizontal: 20, paddingTop: spacing.xs, paddingBottom: spacing.xl, backgroundColor: '#F0FDF9' },
-  header: { minHeight: 65, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  brandMark: { width: 46, height: 46, borderRadius: radii.card, backgroundColor: '#E7F7EF', alignItems: 'center', justifyContent: 'center' },
-  identity: { flex: 1, gap: 2 },
-  headerPill: { backgroundColor: '#CDEDE1', borderWidth: 1, borderColor: '#B6DDD0', borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 11 },
-  hero: { minHeight: 333, alignItems: 'center', gap: spacing.xs, paddingTop: spacing.xs },
-  orbTouch: { borderRadius: 100 },
-  listeningArea: { width: 193, height: 191, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
-  waveRing: { position: 'absolute', width: 193, height: 193, borderRadius: 97, backgroundColor: '#BBEADD' },
-  orbStack: { width: 176, height: 164, alignItems: 'center', justifyContent: 'center' },
-  orbBody: { position: 'absolute', width: 153, height: 164, overflow: 'hidden', backgroundColor: '#0F766E', borderTopLeftRadius: 58, borderTopRightRadius: 81, borderBottomRightRadius: 52, borderBottomLeftRadius: 77, transform: [{ rotate: '-3deg' }] },
-  orbHighlight: { position: 'absolute', top: -18, right: -14, width: 115, height: 105, borderRadius: 58, backgroundColor: '#10B981', opacity: 0.76, transform: [{ rotate: '26deg' }] },
-  orbWaves: { height: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  audioBar: { width: 5, borderRadius: 4, backgroundColor: '#FFFFFF' },
-  heroTitle: { fontSize: 30, lineHeight: 36, marginTop: spacing.xs },
-  heroDescription: { maxWidth: 315, lineHeight: 21, marginTop: spacing.xs },
-  voiceGuidance: { maxWidth: 330, minHeight: 30, lineHeight: 18, marginTop: spacing.xs },
-  fallbackPrompt: { maxWidth: 330, minHeight: 34, justifyContent: 'center', marginTop: spacing.xs },
-  fallbackInput: { width: '100%', minHeight: 44, borderWidth: 1, borderColor: '#B6DDD0', borderRadius: 14, paddingHorizontal: spacing.md, paddingVertical: 9, color: colors.nightSlate, backgroundColor: '#FFFFFF', fontSize: 14, marginTop: spacing.xs },
-  lastActivityCard: { gap: spacing.sm, borderColor: '#D5E8E1', backgroundColor: '#FCFEFD' },
-  lastActivityHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  lastActivityIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#E3F4EE', alignItems: 'center', justifyContent: 'center' },
-  lastActivityText: { flex: 1, gap: spacing.xs },
-  lastActivityMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  phoneIcon: { width: 42, height: 42, position: 'relative' },
-  phoneReceiver: { position: 'absolute', width: 14, height: 9, borderWidth: 2.5, borderRadius: 5 },
-  phoneReceiverTop: { left: 8, top: 9, transform: [{ rotate: '-45deg' }] },
-  phoneReceiverBottom: { right: 8, bottom: 9, transform: [{ rotate: '-45deg' }] },
-  phoneBridge: { position: 'absolute', left: 13, top: 16, width: 17, height: 9, borderWidth: 2.5, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderRadius: 6, transform: [{ rotate: '45deg' }] },
-  hugIcon: { width: 46, height: 46, position: 'relative' },
-  hugHead: { position: 'absolute', top: 5, width: 11, height: 11, borderRadius: 6 },
-  hugHeadLeft: { left: 9, backgroundColor: '#0E6F68' },
-  hugHeadRight: { right: 9, backgroundColor: '#E59500' },
-  hugBody: { position: 'absolute', top: 19, width: 17, height: 23, borderTopLeftRadius: 9, borderTopRightRadius: 9, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 },
-  hugBodyLeft: { left: 5, backgroundColor: '#0E6F68', transform: [{ rotate: '-10deg' }] },
-  hugBodyRight: { right: 5, backgroundColor: '#E59500', transform: [{ rotate: '10deg' }] },
-  hugArm: { position: 'absolute', top: 22, width: 22, height: 6, borderRadius: 4 },
-  hugArmLeft: { left: 7, backgroundColor: '#0E6F68', transform: [{ rotate: '28deg' }] },
-  hugArmRight: { right: 7, backgroundColor: '#E59500', transform: [{ rotate: '-28deg' }] },
-  speakerIcon: { width: 42, height: 42, position: 'relative', flexDirection: 'row', alignItems: 'center' },
-  speakerBox: { width: 8, height: 15, marginLeft: 5, borderRadius: 2 },
-  speakerCone: { width: 0, height: 0, borderTopWidth: 10, borderBottomWidth: 10, borderLeftWidth: 13, borderTopColor: 'transparent', borderBottomColor: 'transparent' },
-  speakerWave: { position: 'absolute', borderRightWidth: 2.5, borderTopRightRadius: 14, borderBottomRightRadius: 14 },
-  speakerWaveInner: { right: 7, width: 8, height: 22 },
-  speakerWaveOuter: { right: 1, width: 14, height: 34 },
-  backIcon: { width: 42, height: 42, position: 'relative', justifyContent: 'center' },
-  backArrowArm: { position: 'absolute', left: 8, width: 19, height: 3.5, borderRadius: 2 },
-  backArrowTop: { top: 13, transform: [{ rotate: '-45deg' }] },
-  backArrowBottom: { bottom: 13, transform: [{ rotate: '45deg' }] },
-  commandList: { gap: 10 },
-  commandButton: { minHeight: 66, borderRadius: 20, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  commandLabel: { flex: 1, fontSize: 16 },
-  pressed: { opacity: 0.8 },
-  disabled: { opacity: 0.5 },
-  consultation: { gap: spacing.sm, paddingTop: spacing.xs },
-  consultationPill: { minHeight: 42, borderRadius: radii.pill, borderWidth: 1, borderColor: '#D5E8E1', backgroundColor: '#F8FCFA', paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  consultationLabel: { flex: 1 },
-  consultationDetails: { gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
-  questionList: { gap: spacing.xs },
-  questionButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: 14, borderWidth: 1, borderColor: '#C8E1D8', backgroundColor: '#F8FCFA' },
-  questionInputRow: { minHeight: 46, flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  questionInput: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#B6DDD0', borderRadius: 14, paddingHorizontal: spacing.md, paddingVertical: 9, color: colors.nightSlate, backgroundColor: colors.white, fontSize: 14 },
-  askButton: { minHeight: 44, paddingHorizontal: spacing.md, borderRadius: 14, backgroundColor: colors.primaryTeal, alignItems: 'center', justifyContent: 'center' },
-  guideLink: { alignSelf: 'flex-start' },
-  confirmationCard: { minHeight: 290, alignItems: 'center', justifyContent: 'center', gap: spacing.md, borderRadius: 28 },
-  confirmationHalo: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#FFF0CA', alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
-  confirmationHaloInformativo: { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A' },
-  alertEmoji: { fontSize: 40, color: colors.primaryTeal, fontWeight: '700' },
-  confirmationTitle: { fontSize: 28, lineHeight: 34 },
-  confirmationTitleInformativo: { color: '#B45309' },
-  followUp: { gap: spacing.md, marginTop: spacing.sm },
+  screen: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xl,
+    backgroundColor: '#F4FCF9',
+  },
+  confirmationScreen: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xl,
+    backgroundColor: '#F4FCF9',
+  },
+  header: {
+    minHeight: 65,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  brandMark: {
+    width: 46,
+    height: 46,
+    borderRadius: radii.card,
+    backgroundColor: '#E7F7EF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  identity: {
+    flex: 1,
+    gap: 2,
+  },
+  headerName: {
+    fontSize: 24,
+    lineHeight: 29,
+  },
+  headerMeta: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '400',
+  },
+  headerPill: {
+    minWidth: 140,
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    backgroundColor: '#CDEDE1',
+    borderWidth: 1,
+    borderColor: '#B6DDD0',
+    borderRadius: 22,
+  },
+  pillWave: {
+    height: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.8,
+    marginRight: 1,
+  },
+  pillBar: {
+    width: 2.9,
+    borderRadius: 3,
+    backgroundColor: colors.primaryTeal,
+  },
+  pillText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
+  },
+  hero: {
+    minHeight: 333,
+    alignItems: 'center',
+    paddingTop: 10,
+  },
+  orbTouch: {
+    borderRadius: 100,
+  },
+  listeningArea: {
+    width: 193,
+    height: 191,
+    borderRadius: 97,
+    backgroundColor: '#D8F5E9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waveRing: {
+    position: 'absolute',
+    width: 193,
+    height: 191,
+    borderRadius: 97,
+    backgroundColor: '#BBEADD',
+  },
+  orbStack: {
+    width: 153,
+    height: 164,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orbBody: {
+    position: 'absolute',
+    width: 153,
+    height: 164,
+    overflow: 'hidden',
+    borderTopLeftRadius: 58,
+    borderTopRightRadius: 81,
+    borderBottomRightRadius: 52,
+    borderBottomLeftRadius: 77,
+  },
+  orbWaves: {
+    height: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  audioBar: {
+    width: 8,
+    borderRadius: 4,
+    backgroundColor: colors.white,
+  },
+  heroOverline: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
+    marginTop: 11,
+  },
+  heroTitle: {
+    fontSize: 30,
+    lineHeight: 35,
+    marginTop: 2,
+  },
+  heroDescription: {
+    maxWidth: 306,
+    fontSize: 15,
+    lineHeight: 20,
+    marginTop: 10,
+  },
+  commandList: {
+    gap: 10,
+    marginTop: 2,
+  },
+  commandButton: {
+    height: 66,
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  iconSlot: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  commandLabel: {
+    flex: 1,
+    fontSize: 18,
+    lineHeight: 23,
+  },
+  pressed: {
+    opacity: 0.82,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  confirmationCard: {
+    minHeight: 290,
+    marginTop: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#D0E6DE',
+    backgroundColor: colors.white,
+  },
+  confirmationHalo: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: '#FFF0CA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  confirmationHaloInformativo: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  confirmationWave: {
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5.2,
+  },
+  confirmationWaveBar: {
+    width: 5.2,
+    borderRadius: 3,
+    backgroundColor: colors.primaryTeal,
+  },
+  confirmationOverline: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
+  confirmationTitle: {
+    fontSize: 28,
+    lineHeight: 33,
+    marginTop: 2,
+  },
+  confirmationBody: {
+    maxWidth: 306,
+    fontSize: 15,
+    lineHeight: 20,
+    marginTop: 8,
+  },
+  followUp: {
+    gap: 12,
+    marginTop: 24,
+  },
+  followUpTitle: {
+    fontSize: 19,
+    lineHeight: 24,
+  },
+  returnButton: {
+    minHeight: 60,
+    borderRadius: 16,
+  },
 });
