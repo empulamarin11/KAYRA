@@ -1,9 +1,11 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { momentoCorto } from '../../../domain/communication/solicitudesCuidado.js';
-import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
+import { colors } from '../../../infrastructure/theme/tokens.js';
+import { BotonClaro } from '../atoms/BotonClaro.jsx';
+import { BotonDegradado } from '../atoms/BotonDegradado.jsx';
 import { Typography } from '../atoms/Typography.jsx';
-import { BotonPrincipalAcceso, BotonSuave, EnlaceAcceso, FIGMA_ACCESO, TarjetaAcceso } from '../molecules/AccesoUI.jsx';
+import { EnlaceAcceso, FIGMA_ACCESO, TarjetaAcceso, TextoFigma } from '../molecules/AccesoUI.jsx';
 
 const describirEstado = (solicitudes) => {
     const [actual, ...otras] = solicitudes;
@@ -28,30 +30,37 @@ export const ActiveRequestCard = ({ tipo, solicitudes, frase, contexto, accion, 
 
     return (
         <TarjetaAcceso durazno={esLlamada} style={[styles.tarjeta, !esLlamada && styles.menta, actual && styles.activa]}>
-            <Typography variant="micro" color={esLlamada ? FIGMA_ACCESO.textoSuave : FIGMA_ACCESO.acento}>
+            <TextoFigma talla={11} alto={14} fuerte color={esLlamada ? FIGMA_ACCESO.textoSuave : FIGMA_ACCESO.acento}>
                 {esLlamada ? 'Solicitud de llamada' : 'Acompañamiento de ruta'}
-            </Typography>
-            <Typography variant="body" color={FIGMA_ACCESO.textoSuave} style={styles.frase}>{`«${actual?.note || frase}»`}</Typography>
-            <Typography variant="body" color={esLlamada ? FIGMA_ACCESO.textoSuave : FIGMA_ACCESO.acento} style={styles.contexto} accessibilityLiveRegion="polite">
+            </TextoFigma>
+            <TextoFigma talla={esLlamada ? 19 : 16} alto={24} style={[styles.frase, !esLlamada && styles.fraseRuta]}>{`«${actual?.note || frase}»`}</TextoFigma>
+            <TextoFigma color={esLlamada ? FIGMA_ACCESO.textoSuave : FIGMA_ACCESO.acento} style={styles.contexto} accessibilityLiveRegion="polite">
                 {`${contexto} · ${describirEstado(solicitudes)}`}
-            </Typography>
+            </TextoFigma>
             {aviso ? <Typography variant="caption" color={colors.empathyCoral} accessibilityLiveRegion="polite">{aviso}</Typography> : null}
             <View style={styles.acciones}>
                 {esLlamada
-                    ? <BotonPrincipalAcceso etiqueta={accion} onPress={onAccion} />
-                    : <BotonSuave etiqueta={accion} onPress={onAccion} color={FIGMA_ACCESO.textoFuerte} style={styles.seguimiento} />}
+                    ? <BotonDegradado etiqueta={accion} idDegradado="degradadoLlamar" onPress={onAccion} estilo={styles.llamar} />
+                    : (
+                        <BotonClaro etiqueta={accion} onPress={onAccion} estilo={styles.seguimiento}>
+                            <TextoFigma fuerte color={FIGMA_ACCESO.textoFuerte}>{accion}</TextoFigma>
+                        </BotonClaro>
+                    )}
                 {atendiendo ? <EnlaceAcceso etiqueta="Marcar como atendida" onPress={() => onAtendida(actual)} /> : null}
             </View>
         </TarjetaAcceso>
     );
 };
 
+// Medidas tomadas del marco de Figma de 390 × 844.
 const styles = StyleSheet.create({
-    tarjeta: { gap: spacing.sm },
-    menta: { backgroundColor: FIGMA_ACCESO.menta },
+    tarjeta: { gap: 0, marginTop: 16, paddingTop: 14, paddingLeft: 15, paddingRight: 20, paddingBottom: 1 },
+    menta: { backgroundColor: FIGMA_ACCESO.menta, paddingBottom: 6 },
     activa: { borderWidth: 1.5, borderColor: FIGMA_ACCESO.acento },
-    frase: { fontSize: 18, lineHeight: 25 },
-    contexto: { fontSize: 15, lineHeight: 21 },
-    acciones: { marginTop: spacing.sm, gap: spacing.xs },
-    seguimiento: { minHeight: 52, borderRadius: 26, backgroundColor: '#E5F2ED' },
+    frase: { marginTop: 10 },
+    fraseRuta: { marginTop: 9, marginBottom: 1 },
+    contexto: { marginTop: 12 },
+    acciones: { marginTop: 19, marginLeft: -3 },
+    llamar: { height: 56 },
+    seguimiento: { borderRadius: 26, backgroundColor: '#E5F2ED' },
 });

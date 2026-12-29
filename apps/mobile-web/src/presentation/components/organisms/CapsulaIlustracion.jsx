@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 /**
  * "Ilustración de cápsula IoT" de Figma (04 / 04B): la pulsera KAYRA con su línea de pulso.
@@ -30,18 +30,27 @@ export const CapsulaIlustracion = ({ ancho, vibrando = false }) => {
   return (
     <View style={[styles.marco, { width: ancho, height: alto }]} accessibilityRole="image" accessibilityLabel="Pulsera KAYRA">
       <Svg width={ancho} height={alto} viewBox="0 0 306 144" style={StyleSheet.absoluteFill}>
-        <Rect x="0" y="0" width="306" height="144" rx="18" fill="#E6F5EE" />
-        <Line x1="24" y1="72" x2="282" y2="72" stroke="#9FD3BF" strokeWidth="1.5" strokeDasharray="2 6" />
-        <Circle cx="153" cy="72" r="58" fill="#D6EFE3" stroke="#C3E6D6" strokeWidth="1.5" />
-        <Line x1="153" y1="10" x2="153" y2="22" stroke="#B6DFCC" strokeWidth="1.5" />
-        <Line x1="153" y1="122" x2="153" y2="134" stroke="#B6DFCC" strokeWidth="1.5" />
+        <Rect x="0" y="0" width="306" height="144" rx="18" fill="#E7F7EF" />
+        <Circle cx="153" cy="72" r="58" fill="#CDEEE1" />
+        <Circle cx="153" cy="72" r="45" fill="#E0F6EA" stroke="#A0D9C7" strokeWidth="1" />
+        <Line x1="26" y1="73" x2="280" y2="73" stroke="#A0D9C7" strokeWidth="1" strokeDasharray="3 6" strokeDashoffset="1.5" />
+        <Line x1="153" y1="14" x2="153" y2="130" stroke="#A0D9C7" strokeWidth="1" strokeDasharray="3 6" strokeDashoffset="1.5" />
       </Svg>
       <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: desplazamiento }] }]}>
         <Svg width={ancho} height={alto} viewBox="0 0 306 144">
-          <Rect x="83" y="49" width="140" height="46" rx="23" fill="#3E9F86" />
-          <Rect x="104" y="36" width="98" height="72" rx="24" fill="#0F4A40" stroke="#1B6A5B" strokeWidth="3" />
-          <Path d="M 122 74 L 138 74 L 145 62 L 152 86 L 159 70 L 166 74 L 182 74" stroke="#5EE6B3" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <Circle cx="182" cy="52" r="3" fill="#C8F4E2" />
+          <Defs>
+            <LinearGradient id="cajaCapsula" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#1A8274" />
+              <Stop offset="1" stopColor="#062A28" />
+            </LinearGradient>
+          </Defs>
+          <G transform="rotate(-12 153 72)">
+            <Rect x="76" y="53" width="154" height="42" rx="21" fill="#41A18C" />
+            <Rect x="104" y="42" width="98" height="60" rx="26" fill="url(#cajaCapsula)" stroke="#45AE93" strokeWidth="2" />
+            <Rect x="110.75" y="49" width="84.5" height="46" rx="20" fill="#0A3D38" />
+          </G>
+          <Path d="M124.5 78L137.5 75.3L140.2 64.3L151.5 83.5L154.7 70.7L160.2 72.5L179 68.5" stroke="#7AF2C0" strokeWidth="2" fill="none" strokeLinecap="round" />
+          <Circle cx="179.8" cy="54" r="2" fill="#A7F3D0" />
         </Svg>
       </Animated.View>
     </View>
