@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.infrastructure.persistence.database import init_db
 from app.infrastructure.persistence.seed import seed_initial_data
+from app.interfaces.api.assistant_router import router as assistant_router
 from app.interfaces.api.auth_router import router as auth_router
+from app.interfaces.api.geofence_router import router as geofence_router
+from app.interfaces.api.identity_router import router as identity_router
+from app.interfaces.api.safety_experience_router import router as safety_experience_router
+from app.interfaces.api.safety_experience_router import vigilar_continuidad
+from app.interfaces.api.support_router import router as support_router
 from app.interfaces.api.gamification_router import router as gamification_router
 from app.interfaces.api.sync_router import router as sync_router
 from app.interfaces.api.telemetry_router import router as telemetry_router
@@ -18,7 +26,14 @@ from app.interfaces.api.ws_router import router as ws_router
 async def lifespan(_app: FastAPI):
     await init_db()
     await seed_initial_data()
-    yield
+    # Watchdog RIKUY: revisa la continuidad de las pulseras sin intervención manual.
+    vigilancia = asyncio.create_task(vigilar_continuidad())
+    try:
+        yield
+    finally:
+        vigilancia.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await vigilancia
 
 
 app = FastAPI(
@@ -42,6 +57,12 @@ app.include_router(sync_router)
 app.include_router(wellness_router)
 app.include_router(gamification_router)
 app.include_router(ws_router)
+# Integración final (Integrante 1): routers de identidad, asistente, RIKUY y círculo de cuidado.
+app.include_router(identity_router)
+app.include_router(assistant_router)
+app.include_router(safety_experience_router)
+app.include_router(geofence_router)
+app.include_router(support_router)
 
 
 @app.get("/health", tags=["Health"])
