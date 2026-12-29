@@ -20,8 +20,9 @@ class RegisterRequest(BaseModel):
     relationship: str = "Madre"
     device_mac: str = "C3:9A:4B:00:00:01"
     pair_with_id: Optional[str] = None
-    share_realtime_location: bool = True
-    share_biometrics_and_kawsay: bool = True
+    # LOPDP: cada permiso se otorga de forma expresa; si no llega, queda desactivado.
+    share_realtime_location: bool = False
+    share_biometrics_and_kawsay: bool = False
 
 
 class LopdpConsentUpdateRequest(BaseModel):

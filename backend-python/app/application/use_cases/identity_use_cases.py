@@ -91,8 +91,8 @@ class IdentityUseCases:
         relationship: str = "Madre",
         device_mac: str = "AA:BB:CC:11:22:33",
         pair_with_id: Optional[str] = None,
-        share_realtime_location: bool = True,
-        share_biometrics_and_kawsay: bool = True,
+        share_realtime_location: bool = False,
+        share_biometrics_and_kawsay: bool = False,
     ) -> dict:
         existing_ids = await self.identity_repo.list_all_ids()
         new_id = IdentityDomainService.generate_unique_id(role, existing_ids)
