@@ -1,0 +1,51 @@
+import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors } from '../../../infrastructure/theme/tokens.js';
+import { Typography } from '../atoms/Typography.jsx';
+import { TextoFigma } from '../molecules/AccesoUI.jsx';
+
+const ACTIVO = '#0F766E';
+const INACTIVO = '#4F6B62';
+
+/**
+ * Menú inferior de la persona cuidadora en el teléfono (Figma: En Vivo, Solicitudes, Vincular ID).
+ * @param {{tabs: {key: string, label: string, icon: (color: string) => React.ReactNode, badgeCount?: number}[], activeKey: string, onSelect: (key: string) => void}} props
+ */
+export const NavegacionFamiliar = ({ tabs, activeKey, onSelect }) => {
+    const { bottom } = useSafeAreaInsets();
+    return (
+        <View style={[styles.barra, { paddingBottom: Math.max(bottom - 7, 5) }]}>
+            {tabs.map((tab) => {
+                const activo = tab.key === activeKey;
+                const color = activo ? ACTIVO : INACTIVO;
+                const pendientes = tab.badgeCount || 0;
+                return (
+                    <Pressable
+                        key={tab.key}
+                        onPress={() => onSelect(tab.key)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: activo }}
+                        accessibilityLabel={pendientes ? `${tab.label}, ${pendientes} pendientes` : tab.label}
+                        style={[styles.opcion, activo && styles.opcionActiva]}
+                    >
+                        {tab.icon(color)}
+                        <TextoFigma talla={12} alto={16} fuerte color={color}>{tab.label}</TextoFigma>
+                        {pendientes ? (
+                            <View style={styles.insignia}>
+                                <Typography variant="micro" color={colors.white}>{pendientes}</Typography>
+                            </View>
+                        ) : null}
+                    </Pressable>
+                );
+            })}
+        </View>
+    );
+};
+
+const styles = StyleSheet.create({
+    barra: { flexDirection: 'row', gap: 1, paddingTop: 4, paddingHorizontal: 11.5, borderTopWidth: 1, borderTopColor: '#DCEAE6', backgroundColor: '#FFFCF5' },
+    opcion: { flex: 1, height: 54, paddingTop: 2, alignItems: 'center', borderRadius: 18 },
+    opcionActiva: { backgroundColor: '#E8F3EC' },
+    insignia: { position: 'absolute', top: 4, left: '58%', minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.empathyCoral },
+});

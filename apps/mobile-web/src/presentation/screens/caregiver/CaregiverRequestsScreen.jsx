@@ -1,22 +1,32 @@
 import React, { useState } from 'react';
-import { Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { agruparSolicitudes, momentoCorto, tratoFamiliar } from '../../../domain/communication/solicitudesCuidado.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { spacing } from '../../../infrastructure/theme/tokens.js';
-import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
-import { Typography } from '../../components/atoms/Typography.jsx';
-import { BotonSuave, FIGMA_ACCESO, TarjetaAcceso } from '../../components/molecules/AccesoUI.jsx';
+import { getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
+import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
+import { IconoCambio } from '../../components/atoms/IconosFigma.jsx';
+import { LogoAcceso } from '../../components/atoms/LogoAcceso.jsx';
+import { TituloFigma } from '../../components/atoms/TituloFigma.jsx';
+import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
+import { BotonSuave, FIGMA_ACCESO, TarjetaAcceso, TextoFigma } from '../../components/molecules/AccesoUI.jsx';
 import { ActiveRequestCard } from '../../components/organisms/ActiveRequestCard.jsx';
-import { FondoAtmosfera } from '../../components/templates/AccesoTemplate.jsx';
+import { FondoAcceso } from '../../components/organisms/FondoAcceso.jsx';
 
-const COLORES_FONDO = ['#ECFDF5', '#F5FCF8', '#F5F6DC'];
-const EVENTOS_VISIBLES = 4;
+const COLORES_FONDO = ['#EEFDF7', '#F2FBF9', '#F6F9E3'];
+const EVENTOS_VISIBLES = 3;
 
 /** Solicitudes y avisos de la persona cuidadora (Figma "Solicitudes y avisos"). */
 export const CaregiverRequestsScreen = () => {
     const router = useRouter();
-    const { height } = useWindowDimensions();
+    const { width } = useWindowDimensions();
+    const { top } = useSafeAreaInsets();
+    // En el teléfono esta pantalla dibuja su propio encabezado; en tablet y escritorio lo pone la plantilla.
+    const esTelefono = getViewportFormat(width) === '9:16';
+    const banner = useKayraStore((s) => s.banner);
+    const setBanner = useKayraStore((s) => s.setBanner);
+    const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const { carrier, caregiver, care_requests: solicitudes, timeline } = useKayraStore((s) => s.snapshot);
     const acceptCareRequest = useKayraStore((s) => s.acceptCareRequest);
     const [avisoLlamada, setAvisoLlamada] = useState(null);
@@ -53,26 +63,34 @@ export const CaregiverRequestsScreen = () => {
             void acceptCareRequest(actual, 'accepted');
         router.replace('/(caregiver)');
     };
+    const cambiarRol = async () => {
+        await switchRoleView('carrier');
+        router.replace('/(carrier)');
+    };
     const atender = (solicitud) => {
         setAvisoLlamada(null);
         void acceptCareRequest(solicitud, 'completed');
     };
 
-    return (
-        <View style={[styles.raiz, { minHeight: height - 190 }]}>
-            <View style={styles.fondo}>
-                <FondoAtmosfera id="atmosferaSolicitudes" colores={COLORES_FONDO} />
-            </View>
-
+    const contenido = (
+        <>
             <View style={styles.cabecera}>
-                <View style={styles.logo}><KayraLogo size={38} /></View>
+                <LogoAcceso />
                 <View style={styles.titulos}>
-                    <Typography variant="h1" color={FIGMA_ACCESO.textoFuerte} accessibilityRole="header" style={styles.titulo}>Solicitudes y avisos</Typography>
-                    <Typography variant="micro" color={FIGMA_ACCESO.textoSuave}>{`${carrier.full_name}  /  ID: ${carrier.unique_id}`}</Typography>
+                    <TituloFigma color={FIGMA_ACCESO.textoFuerte} accessibilityRole="header" style={styles.titulo}>Solicitudes y avisos</TituloFigma>
+                    <TextoFigma talla={11} alto={14} fuerte style={styles.persona}>{`${carrier.full_name}  /  ID: ${carrier.unique_id}`}</TextoFigma>
                 </View>
             </View>
-            <View style={styles.contador}>
-                <Typography variant="body" color={FIGMA_ACCESO.textoSuave} style={styles.texto}>{total === 1 ? '1 activa' : `${total} activas`}</Typography>
+            <View style={styles.fila}>
+                {esTelefono ? (
+                    <BotonClaro etiqueta="Cambiar vista de rol" onPress={cambiarRol} estilo={styles.cambiarRol}>
+                        <TextoFigma talla={11} alto={14} fuerte color={FIGMA_ACCESO.acento}>Cambiar vista de rol</TextoFigma>
+                        <IconoCambio color={FIGMA_ACCESO.acento} />
+                    </BotonClaro>
+                ) : <View />}
+                <View style={styles.contador}>
+                    <TextoFigma>{total === 1 ? '1 activa' : `${total} activas`}</TextoFigma>
+                </View>
             </View>
 
             <ActiveRequestCard
@@ -96,34 +114,59 @@ export const CaregiverRequestsScreen = () => {
             />
 
             <TarjetaAcceso style={styles.actividad}>
-                <Typography variant="micro" color={FIGMA_ACCESO.acento}>Actividad reciente</Typography>
+                <TextoFigma talla={11} alto={14} fuerte color={FIGMA_ACCESO.acento} style={styles.actividadTitulo}>Actividad reciente</TextoFigma>
                 {eventos.length === 0 ? (
-                    <Typography variant="body" color={FIGMA_ACCESO.textoSuave}>Todavía no hay actividad.</Typography>
-                ) : eventos.map((evento) => (
-                    <View key={evento.event_id} style={[styles.evento, evento.severity === 'positive' && styles.eventoPositivo]}>
-                        <Typography variant="body" color={FIGMA_ACCESO.textoSuave}>
-                            {[momentoCorto(evento.created_at), evento.title].filter(Boolean).join(' · ')}
-                        </Typography>
-                    </View>
-                ))}
+                    <TextoFigma>Todavía no hay actividad.</TextoFigma>
+                ) : eventos.map((evento) => {
+                    const momento = momentoCorto(evento.created_at);
+                    // Figma escribe más pequeño lo que no es de hoy ("Ayer · …").
+                    const esDeHoy = momento.includes(':');
+                    return (
+                        <View key={evento.event_id} style={[styles.evento, evento.severity === 'positive' && styles.eventoPositivo]}>
+                            <TextoFigma talla={esDeHoy ? 16 : 11} alto={esDeHoy ? 20 : 14} fuerte={!esDeHoy}>
+                                {[momento, evento.title].filter(Boolean).join(' · ')}
+                            </TextoFigma>
+                        </View>
+                    );
+                })}
             </TarjetaAcceso>
 
-            <BotonSuave etiqueta="Abrir Círculo de cuidado" color={FIGMA_ACCESO.textoFuerte} onPress={() => router.push('/(caregiver)/circle')} />
+            <BotonSuave etiqueta="Abrir Círculo de cuidado" color={FIGMA_ACCESO.textoFuerte} onPress={() => router.push('/(caregiver)/circle')} style={styles.circulo} />
+        </>
+    );
+
+    if (!esTelefono) return <View>{contenido}</View>;
+    return (
+        <View style={styles.pantalla}>
+            <FondoAcceso id="fondoSolicitudes" colores={COLORES_FONDO} />
+            <ScrollView contentContainerStyle={[styles.desplazable, { paddingTop: top + 9 }]} showsVerticalScrollIndicator={false}>
+                {banner ? (
+                    <View style={styles.aviso}>
+                        <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
+                    </View>
+                ) : null}
+                {contenido}
+            </ScrollView>
         </View>
     );
 };
 
+// Medidas tomadas del marco de Figma de 390 × 844.
 const styles = StyleSheet.create({
-    raiz: { gap: spacing.lg },
-    // La plantilla del cuidador deja un margen alrededor del contenido: el fondo lo cubre.
-    fondo: { position: 'absolute', top: -spacing.lg, left: -spacing.lg, right: -spacing.lg, bottom: -spacing.xxl },
-    cabecera: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    logo: { width: 46, height: 46, borderRadius: 14, backgroundColor: FIGMA_ACCESO.menta, alignItems: 'center', justifyContent: 'center' },
-    titulos: { flex: 1, gap: 2 },
-    titulo: { fontFamily: 'PlusJakartaSans_700Bold', fontWeight: 'normal' },
-    contador: { alignSelf: 'flex-end', paddingHorizontal: 18, paddingVertical: 4, borderRadius: 16, backgroundColor: '#FFFBEB' },
-    texto: { fontSize: 16, lineHeight: 22 },
-    actividad: { gap: spacing.sm },
-    evento: { minHeight: 34, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: FIGMA_ACCESO.campo },
+    pantalla: { flex: 1 },
+    desplazable: { paddingHorizontal: 20, paddingBottom: spacing.xl },
+    aviso: { marginBottom: spacing.md },
+    cabecera: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    titulos: { flex: 1 },
+    titulo: { fontSize: 23, lineHeight: 30, marginTop: -6, marginBottom: 2 },
+    persona: { marginTop: 1 },
+    fila: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 17, marginBottom: 5 },
+    cambiarRol: { minHeight: 28, height: 28, flexDirection: 'row', gap: 3, borderWidth: 0, borderRadius: 14, paddingHorizontal: 13, backgroundColor: '#E6F2EE' },
+    contador: { minWidth: 107, height: 28, marginRight: 8, paddingHorizontal: 18, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFBEB' },
+    actividad: { gap: 6, marginTop: 18, paddingTop: 14, paddingLeft: 11, paddingRight: 19, paddingBottom: 20 },
+    actividadTitulo: { marginLeft: 4, marginBottom: 6 },
+    evento: { minHeight: 35, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: FIGMA_ACCESO.campo },
     eventoPositivo: { backgroundColor: '#E7F7EF' },
+    // No está en Figma: queda al final de la lista porque es el acceso a esa pantalla.
+    circulo: { marginTop: 44 },
 });

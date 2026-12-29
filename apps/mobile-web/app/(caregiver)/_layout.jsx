@@ -1,7 +1,7 @@
 import React from 'react';
 import { Slot, usePathname, useRouter } from 'expo-router';
-import { Activity, Bell, Link2 } from 'lucide-react-native';
 import { useKayraStore } from '../../src/infrastructure/storage/useKayraStore.js';
+import { IconoMensaje, IconoUbicacion, IconoVinculo } from '../../src/presentation/components/atoms/IconosFigma.jsx';
 import { CaregiverMonitorTemplate } from '../../src/presentation/components/templates/CaregiverMonitorTemplate.jsx';
 export default function CaregiverLayout() {
     const pathname = usePathname();
@@ -18,18 +18,18 @@ export default function CaregiverLayout() {
         {
             key: 'live',
             label: 'En Vivo',
-            icon: (color) => <Activity size={20} color={color}/>,
+            icon: (color) => <IconoUbicacion color={color}/>,
         },
         {
             key: 'requests',
             label: 'Solicitudes',
-            icon: (color) => <Bell size={20} color={color}/>,
+            icon: (color) => <IconoMensaje color={color}/>,
             badgeCount: pendingCount,
         },
         {
             key: 'link',
             label: 'Vincular ID',
-            icon: (color) => <Link2 size={20} color={color}/>,
+            icon: (color) => <IconoVinculo color={color}/>,
         },
     ];
     const handleSelectTab = (key) => {
@@ -44,7 +44,7 @@ export default function CaregiverLayout() {
         await switchRoleView('carrier');
         router.replace('/(carrier)');
     };
-    return (<CaregiverMonitorTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant} showAssistantLauncher={!isAssistant}>
+    return (<CaregiverMonitorTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant} showAssistantLauncher={!isAssistant} encabezadoPropio={pathname.includes('/requests')}>
       <Slot />
     </CaregiverMonitorTemplate>);
 }
