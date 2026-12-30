@@ -8,9 +8,10 @@ el ``lifespan`` para que el watchdog expire solo.
 from __future__ import annotations
 
 import asyncio
-from typing import AsyncIterator, Sequence
+from typing import AsyncIterator, Awaitable, Callable, Optional, Sequence
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.use_cases.safety_experience_use_cases import (
@@ -32,6 +33,7 @@ from app.domain.safety.eventos import EventoSafety
 from app.domain.safety.lenguaje import CapsulaIoT
 from app.infrastructure.persistence import safety_experience_models  # noqa: F401  (registra las tablas rikuy_*)
 from app.infrastructure.persistence.database import AsyncSessionLocal
+from app.infrastructure.persistence.models import CarrierModel
 from app.infrastructure.persistence.safety_experience_sqlite import SqliteUnidadTrabajoSafety
 from app.infrastructure.realtime.ws_manager import ws_manager
 from app.interfaces.api.safety_experience_schemas import (
@@ -51,15 +53,36 @@ router = APIRouter(prefix="/rikuy", tags=["Rikuy · Safety"])
 
 
 # ============================================================ adaptadores y composición
+BuscarCuidadora = Callable[[str], Awaitable[Optional[str]]]
+
+
+async def cuidadora_vinculada(portadora_id: str) -> Optional[str]:
+    """Cuidadora vinculada a la Portadora (VinculoFamiliar), o ``None`` si aún no hay vínculo."""
+    try:
+        async with AsyncSessionLocal() as sesion:
+            resultado = await sesion.execute(
+                select(CarrierModel.paired_caregiver_id).where(CarrierModel.unique_id == portadora_id)
+            )
+            return resultado.scalar_one_or_none()
+    except Exception:  # sin vínculo legible, el evento igual llega a la Portadora
+        return None
+
+
 class PublicadorWebSocketSafety(PublicadorEventosSafetyPort):
-    """Entrega cada evento a la Portadora (y su Cuidadora cuando el canal la conoce)."""
+    """Entrega cada evento a la Portadora y a su Cuidadora vinculada (Mamá Elena)."""
+
+    def __init__(self, buscar_cuidadora: BuscarCuidadora = cuidadora_vinculada) -> None:
+        self._buscar_cuidadora = buscar_cuidadora
 
     async def publicar(self, eventos: Sequence[EventoSafety]) -> None:
+        cuidadoras: dict[str, Optional[str]] = {}
         for evento in eventos:
             try:
+                if evento.portadora_id not in cuidadoras:
+                    cuidadoras[evento.portadora_id] = await self._buscar_cuidadora(evento.portadora_id)
                 await ws_manager.broadcast_to_pair(
                     carrier_id=evento.portadora_id,
-                    caregiver_id=None,
+                    caregiver_id=cuidadoras[evento.portadora_id],
                     event_type=f"rikuy.{evento.tipo}",
                     payload={"version": evento.version, **evento.carga()},
                 )
