@@ -16,6 +16,7 @@ from app.infrastructure.persistence.models import (
     VoiceCheckInModel,
 )
 
+# URL base de la API de Gemini
 GEMINI_BASE_URL = (
         os.getenv("GEMINI_BASE_URL") or "https://generativelanguage.googleapis.com/v1beta"
 ).rstrip("/")
@@ -58,6 +59,7 @@ class VoiceTurnResult:
 
 
 def _require_gemini_key() -> str:
+    """Obtiene la API key de Gemini o lanza error claro si falta."""
     api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if not api_key:
         raise RuntimeError("Falta GEMINI_API_KEY en backend-python/.env")
@@ -65,6 +67,7 @@ def _require_gemini_key() -> str:
 
 
 def _get_candidate_models() -> list[str]:
+    """Lee la lista de modelos candidatos desde GEMINI_MODELS."""
     raw = os.getenv("GEMINI_MODELS", "")
     models = [m.strip().removeprefix("models/") for m in raw.split(",") if m.strip()]
     if not models:
@@ -72,7 +75,15 @@ def _get_candidate_models() -> list[str]:
     return models
 
 
+def _clean_mime_type(content_type: str | None) -> str:
+    """Quita parámetros como ';codecs=opus' para que Gemini acepte el MIME."""
+    if not content_type:
+        return "audio/mp4"
+    return content_type.split(";", 1)[0].strip() or "audio/mp4"
+
+
 async def _resolve_embedding_model(api_key: str) -> str:
+    """Resuelve el modelo de embeddings configurado o lo autodetecta."""
     global _DISCOVERED_EMBED_MODEL
     env_model = (os.getenv("GEMINI_EMBEDDING_MODEL") or "").strip().removeprefix("models/")
     if env_model:
@@ -96,6 +107,7 @@ async def _resolve_embedding_model(api_key: str) -> str:
 
 
 async def _get_embedding(text_value: str) -> list[float]:
+    """Genera el vector de embedding para la transcripción."""
     api_key = _require_gemini_key()
     embed_model = await _resolve_embedding_model(api_key)
 
@@ -116,6 +128,7 @@ async def _get_embedding(text_value: str) -> list[float]:
 
 
 async def _call_gemini_json(parts: list[dict]) -> dict:
+    """Llama a Gemini probando los modelos configurados y valida el JSON de salida."""
     api_key = _require_gemini_key()
     candidates = _get_candidate_models()
     last_error: Exception | None = None
@@ -161,6 +174,7 @@ async def _call_gemini_json(parts: list[dict]) -> dict:
 
 
 def _build_context_part(recent_turns: list[tuple[str, str]], relapse_score: float) -> str:
+    """Arma el historial reciente y la nota interna de similitud vectorial."""
     lines: list[str] = []
     if recent_turns:
         lines.append("Historial reciente del usuario (para mantener continuidad):")
@@ -175,6 +189,7 @@ def _build_context_part(recent_turns: list[tuple[str, str]], relapse_score: floa
 
 
 async def _query_relapse_score(db: AsyncSession, user_id: str, embedding: list[float]) -> float:
+    """Consulta similitud histórica en pgvector; si no está disponible, retorna 0.0."""
     try:
         vec_literal = "[" + ",".join(str(x) for x in embedding) + "]"
         rows = (
@@ -196,13 +211,15 @@ async def _persist_turn(
         db: AsyncSession,
         *,
         user_id: str,
-        carrier_id: str | None,
+        carrier_id: str | None,  # Se mantiene por compatibilidad de firma con el router
         transcript: str,
         occurred_at: datetime | None,
         ai: dict,
         embedding: list[float],
         relapse_score: float,
 ) -> VoiceTurnResult:
+    """Guarda la sesión de voz y, si hay riesgo alto, notifica al círculo activo."""
+    _ = carrier_id
     timestamp = occurred_at or datetime.now(timezone.utc)
     relapse_detected = relapse_score >= 0.82
     checkin_id = f"VC-{uuid.uuid4().hex[:12].upper()}"
@@ -231,11 +248,11 @@ async def _persist_turn(
             )
             alert_sent = True
 
+    # Usa solo columnas reales de VoiceSessionModel (alias VoiceCheckInModel)
     db.add(
         VoiceCheckInModel(
             id=checkin_id,
             user_id=user_id,
-            carrier_id=carrier_id,
             occurred_at=timestamp,
             transcript=transcript,
             assistant_reply=ai["reply_text"],
@@ -244,7 +261,7 @@ async def _persist_turn(
             risk_level=ai["risk_level"],
             relapse_score=relapse_score,
             relapse_detected=relapse_detected,
-            caregiver_alert_sent=alert_sent,
+            alert_sent=alert_sent,
             embedding_json=embedding,
         )
     )
@@ -270,6 +287,7 @@ async def execute_voice_turn(
         transcript: str,
         occurred_at: datetime | None = None,
 ) -> VoiceTurnResult:
+    """Procesa un turno de voz a partir de texto ya transcrito."""
     clean_text = transcript.strip()
     if not clean_text:
         raise ValueError("El transcript está vacío.")
@@ -316,6 +334,7 @@ async def execute_audio_voice_turn(
         content_type: str,
         occurred_at: datetime | None = None,
 ) -> VoiceTurnResult:
+    """Transcribe y responde a un audio enviado por el usuario, guardando la sesión."""
     if not audio_bytes:
         raise ValueError("El archivo de audio está vacío.")
 
@@ -336,7 +355,7 @@ async def execute_audio_voice_turn(
     parts.append(
         {
             "inline_data": {
-                "mime_type": content_type or "audio/mp4",
+                "mime_type": _clean_mime_type(content_type),
                 "data": base64.b64encode(audio_bytes).decode("ascii"),
             }
         }
