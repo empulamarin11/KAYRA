@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Mic, Square } from 'lucide-react-native';
+import { ChevronRight, Mic, Square } from 'lucide-react-native';
+import Svg, { Path } from 'react-native-svg';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { BadgePill } from '../../components/atoms/BadgePill.jsx';
@@ -16,17 +17,167 @@ const FRASES_DIARIAS = [
     'Cada pequeño paso cuenta, incluso en los días pesados. 💚',
 ];
 
+const COLOR_SIN_VINCULO = colors.empathyCoral || '#B4534B';
+const COLOR_VINCULADO = colors.amberGold || '#D97706';
+const VERDE_OSCURO = '#0B4F4A';
+
+const FondoTopograficoKayra = () => (
+    <View pointerEvents="none" style={styles.topoLayer}>
+        <Svg viewBox="0 0 390 844" style={styles.topoSvg} preserveAspectRatio="none">
+            <Path d="M175 -24 C218 68, 290 120, 420 156" fill="none" stroke="rgba(15, 118, 110, 0.25)" strokeWidth="1.6" />
+            <Path d="M218 -24 C254 52, 316 94, 420 122" fill="none" stroke="rgba(15, 118, 110, 0.22)" strokeWidth="1.45" />
+            <Path d="M262 -24 C290 34, 342 66, 420 88" fill="none" stroke="rgba(15, 118, 110, 0.19)" strokeWidth="1.35" />
+            <Path d="M304 -24 C326 18, 368 42, 420 58" fill="none" stroke="rgba(15, 118, 110, 0.16)" strokeWidth="1.2" />
+
+            <Path d="M-36 160 C24 176, 62 224, 54 295 C46 355, 8 396, -36 426" fill="none" stroke="rgba(15, 118, 110, 0.18)" strokeWidth="1.35" />
+            <Path d="M-36 196 C6 208, 34 244, 28 298 C22 342, -4 372, -36 396" fill="none" stroke="rgba(15, 118, 110, 0.15)" strokeWidth="1.2" />
+
+            <Path d="M-36 555 C52 548, 134 602, 162 710 C180 778, 152 828, 105 860" fill="none" stroke="rgba(15, 118, 110, 0.25)" strokeWidth="1.6" />
+            <Path d="M-36 598 C36 592, 104 636, 128 726 C144 784, 120 828, 78 860" fill="none" stroke="rgba(15, 118, 110, 0.22)" strokeWidth="1.45" />
+            <Path d="M-36 642 C20 638, 76 672, 96 746 C110 796, 90 832, 54 860" fill="none" stroke="rgba(15, 118, 110, 0.19)" strokeWidth="1.3" />
+            <Path d="M-36 688 C8 684, 52 712, 68 770 C78 810, 62 838, 32 860" fill="none" stroke="rgba(15, 118, 110, 0.16)" strokeWidth="1.15" />
+            <Path d="M175 860 C252 814, 336 816, 424 788" fill="none" stroke="rgba(15, 118, 110, 0.20)" strokeWidth="1.35" />
+        </Svg>
+    </View>
+);
+
+const HaloOrganico = ({ escuchando }) => {
+    const outerScale = useRef(new Animated.Value(1)).current;
+    const midScale = useRef(new Animated.Value(1)).current;
+    const innerScale = useRef(new Animated.Value(1)).current;
+
+    const ripple1 = useRef(new Animated.Value(0)).current;
+    const ripple2 = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const duracionBase = escuchando ? 900 : 2800;
+
+        const crearLoop = (animValue, targetScale, factor) =>
+            Animated.loop(
+                Animated.sequence([
+                    Animated.timing(animValue, {
+                        toValue: targetScale,
+                        duration: duracionBase * factor,
+                        easing: Easing.inOut(Easing.sin),
+                        useNativeDriver: false,
+                    }),
+                    Animated.timing(animValue, {
+                        toValue: 1,
+                        duration: duracionBase * factor,
+                        easing: Easing.inOut(Easing.sin),
+                        useNativeDriver: false,
+                    }),
+                ])
+            );
+
+        const crearOnda = (animValue, delayMs) => {
+            animValue.setValue(0);
+            return Animated.loop(
+                Animated.sequence([
+                    Animated.delay(delayMs),
+                    Animated.timing(animValue, {
+                        toValue: 1,
+                        duration: escuchando ? 1400 : 2600,
+                        easing: Easing.out(Easing.ease),
+                        useNativeDriver: false,
+                    }),
+                ])
+            );
+        };
+
+        const loopOuter = crearLoop(outerScale, escuchando ? 1.12 : 1.06, 1);
+        const loopMid = crearLoop(midScale, escuchando ? 1.08 : 1.045, 0.85);
+        const loopInner = crearLoop(innerScale, escuchando ? 1.05 : 1.03, 0.72);
+        const loopRipple1 = crearOnda(ripple1, 0);
+        const loopRipple2 = crearOnda(ripple2, escuchando ? 700 : 1300);
+
+        loopOuter.start();
+        loopMid.start();
+        loopInner.start();
+        loopRipple1.start();
+        loopRipple2.start();
+
+        return () => {
+            loopOuter.stop();
+            loopMid.stop();
+            loopInner.stop();
+            loopRipple1.stop();
+            loopRipple2.stop();
+        };
+    }, [escuchando, outerScale, midScale, innerScale, ripple1, ripple2]);
+
+    const fillOuter = escuchando ? 'rgba(180, 83, 75, 0.11)' : 'rgba(15, 118, 110, 0.09)';
+    const fillMid = escuchando ? 'rgba(180, 83, 75, 0.18)' : 'rgba(15, 118, 110, 0.16)';
+    const fillInner = escuchando ? 'rgba(180, 83, 75, 0.26)' : 'rgba(15, 118, 110, 0.24)';
+    const borderColorOnda = escuchando ? '#B4534B' : '#0F766E';
+
+    const ripple1Style = {
+        transform: [
+            {
+                scale: ripple1.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.95],
+                }),
+            },
+        ],
+        opacity: ripple1.interpolate({
+            inputRange: [0, 0.2, 1],
+            outputRange: [0, 0.48, 0],
+        }),
+        borderColor: borderColorOnda,
+    };
+
+    const ripple2Style = {
+        transform: [
+            {
+                scale: ripple2.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.95],
+                }),
+            },
+        ],
+        opacity: ripple2.interpolate({
+            inputRange: [0, 0.2, 1],
+            outputRange: [0, 0.42, 0],
+        }),
+        borderColor: borderColorOnda,
+    };
+
+    return (
+        <View pointerEvents="none" style={styles.haloSvgWrap}>
+            <Animated.View style={[styles.haloLayer, { transform: [{ scale: outerScale }] }]}>
+                <Svg width={296} height={296} viewBox="0 0 276 276">
+                    <Path d="M138 14 C166 14, 186 34, 210 42 C236 51, 259 68, 260 98 C261 125, 248 148, 245 174 C242 203, 229 229, 202 240 C177 250, 161 263, 138 263 C114 263, 96 248, 71 239 C45 229, 27 207, 23 179 C19 152, 13 130, 18 102 C23 73, 45 55, 69 42 C92 29, 111 14, 138 14 Z" fill={fillOuter} />
+                </Svg>
+            </Animated.View>
+
+            <Animated.View style={[styles.haloLayer, { transform: [{ scale: midScale }] }]}>
+                <Svg width={296} height={296} viewBox="0 0 276 276">
+                    <Path d="M138 42 C160 42, 177 57, 197 65 C218 73, 234 90, 234 114 C234 136, 224 154, 221 175 C218 198, 205 216, 184 224 C164 232, 154 239, 138 239 C120 239, 106 227, 87 219 C67 211, 53 194, 50 172 C47 151, 44 133, 48 112 C52 90, 69 75, 88 64 C106 53, 118 42, 138 42 Z" fill={fillMid} />
+                </Svg>
+            </Animated.View>
+
+            <Animated.View style={[styles.haloLayer, { transform: [{ scale: innerScale }] }]}>
+                <Svg width={296} height={296} viewBox="0 0 276 276">
+                    <Path d="M138 68 C155 68, 169 79, 184 86 C200 93, 211 107, 210 126 C209 143, 201 157, 198 172 C195 188, 184 201, 168 206 C154 211, 148 215, 138 215 C125 215, 114 206, 101 200 C87 193, 77 180, 75 164 C73 148, 71 135, 75 120 C79 104, 91 93, 105 84 C118 76, 125 68, 138 68 Z" fill={fillInner} />
+                </Svg>
+            </Animated.View>
+
+            <Animated.View style={[styles.rippleRing, ripple1Style]} />
+            <Animated.View style={[styles.rippleRing, ripple2Style]} />
+        </View>
+    );
+};
+
 export const CarrierTodayScreen = () => {
     const router = useRouter();
-
-    const currentUser = useKayraStore(
-        (s) => s.currentUser || s.user || s.activeUser || null
-    );
+    const currentUser = useKayraStore((s) => s.currentUser || s.user || s.activeUser || null);
     const snapshot = useKayraStore((s) => s.snapshot);
     const submitEmotionCheckIn = useKayraStore((s) => s.submitEmotionCheckIn);
 
     const [escuchando, setEscuchando] = useState(false);
     const [respuestaCorta, setRespuestaCorta] = useState('');
+    const [errorMic, setErrorMic] = useState('');
 
     const nombreUsuario = useMemo(() => {
         const crudo =
@@ -35,12 +186,13 @@ export const CarrierTodayScreen = () => {
             currentUser?.username ||
             snapshot?.carrier?.full_name ||
             'Usuario';
-
         return crudo.trim().split(/\s+/)[0];
     }, [currentUser, snapshot]);
+
     const inicial = nombreUsuario.slice(0, 1).toUpperCase();
     const tieneVinculo = Boolean(snapshot?.caregiver?.full_name && snapshot?.caregiver?.id);
     const puntos = snapshot?.gamification?.calm_points ?? 0;
+    const colorEstadoVinculo = tieneVinculo ? COLOR_VINCULADO : COLOR_SIN_VINCULO;
 
     const fraseDelDia = useMemo(() => {
         const idx = new Date().getDate() % FRASES_DIARIAS.length;
@@ -48,178 +200,255 @@ export const CarrierTodayScreen = () => {
     }, []);
 
     const irAMiId = () => {
-        try {
-            router.push('/mi-id');
-        } catch {
-            // Ruta pendiente
-        }
+        router.replace('/(carrier)/identity');
     };
 
     const alternarMicrofono = () => {
+        setErrorMic('');
         if (!escuchando) {
             setRespuestaCorta('');
             setEscuchando(true);
             return;
         }
-
         setEscuchando(false);
-        if (submitEmotionCheckIn) {
-            submitEmotionCheckIn('voice_checkin');
-        }
+        submitEmotionCheckIn?.('calm');
         setRespuestaCorta('Te escucho. Un abrazo grande para hoy 🫂');
     };
 
     return (
-        <View style={styles.root}>
-            {/* Encabezado */}
-            <View style={styles.header}>
-                <Pressable onPress={irAMiId} style={styles.headerLeft}>
+        <View style={styles.screen}>
+            <FondoTopograficoKayra />
+
+            <View style={styles.root}>
+                <Pressable
+                    onPress={irAMiId}
+                    style={({ pressed }) => [styles.headerCard, pressed && styles.pressed]}
+                >
                     <HeaderGreeting
                         name={nombreUsuario}
-                        subtitle={tieneVinculo ? '● En tu círculo' : '○ Sin vínculo aún'}
+                        subtitle={
+                            <View style={styles.statusRow}>
+                                <View style={[styles.statusDot, { backgroundColor: colorEstadoVinculo }]} />
+                                <Typography
+                                    variant="caption"
+                                    style={[styles.statusText, { color: colorEstadoVinculo }]}
+                                >
+                                    {tieneVinculo ? 'En tu círculo' : 'Sin vínculo aún'}
+                                </Typography>
+                                <ChevronRight size={13} color={colorEstadoVinculo} strokeWidth={2.5} />
+                            </View>
+                        }
                         initials={inicial}
+                        rightSlot={<BadgePill label={`✨ ${puntos} pts`} tone="amber" />}
                     />
                 </Pressable>
 
-                <BadgePill label={`✨ ${puntos} pts`} tone="amber" />
-            </View>
-
-            {/* Centro: solo pregunta + micrófono con halo orgánico */}
-            <View style={styles.centerBlock}>
-                <Typography variant="display" color={colors.textPrimary} style={styles.question}>
-                    ¿Cómo te sientes hoy?
-                </Typography>
-
-                <Pressable
-                    onPress={alternarMicrofono}
-                    accessibilityRole="button"
-                    accessibilityLabel={escuchando ? 'Detener grabación' : 'Grabar audio'}
-                    style={({ pressed }) => [styles.haloWrap, pressed && styles.pressed]}
-                >
-                    <View style={[styles.haloOuter, escuchando && styles.haloActiveOuter]} />
-                    <View style={[styles.haloMid, escuchando && styles.haloActiveMid]} />
-                    <View style={[styles.haloInner, escuchando && styles.haloActiveInner]} />
-
-                    <View style={[styles.micBtn, escuchando && styles.micBtnRecording]}>
-                        {escuchando ? (
-                            <Square size={30} color={colors.white} fill={colors.white} />
-                        ) : (
-                            <Mic size={40} color={colors.white} strokeWidth={2.2} />
-                        )}
-                    </View>
-                </Pressable>
-
-                {respuestaCorta ? (
-                    <Typography variant="body" color={colors.primaryTeal} style={styles.reply}>
-                        {respuestaCorta}
+                <View style={styles.centerBlock}>
+                    <Typography variant="display" color={colors.nightSlate} style={styles.question}>
+                        ¿Cómo te sientes hoy?
                     </Typography>
-                ) : null}
-            </View>
 
-            {/* Pie: frase diaria limpia, sin tarjeta */}
-            <View style={styles.footer}>
-                <Typography variant="body" color={colors.textPrimary} style={styles.quote}>
-                    {fraseDelDia}
-                </Typography>
-                <Typography variant="caption" color={colors.textSecondary} style={styles.brand}>
-                    KAYRA · Tu espacio seguro
-                </Typography>
+                    <Pressable
+                        onPress={alternarMicrofono}
+                        accessibilityRole="button"
+                        accessibilityLabel={escuchando ? 'Detener grabación' : 'Grabar audio'}
+                        style={({ pressed }) => [styles.haloWrap, pressed && styles.pressed]}
+                    >
+                        <HaloOrganico escuchando={escuchando} />
+                        <View style={[styles.micBtn, escuchando && styles.micBtnRecording]}>
+                            {escuchando ? (
+                                <Square size={36} color={colors.white} fill={colors.white} />
+                            ) : (
+                                <Mic size={48} color={colors.white} strokeWidth={2.2} />
+                            )}
+                        </View>
+                    </Pressable>
+
+                    <Typography
+                        variant="body"
+                        style={[
+                            styles.ctaHint,
+                            { color: escuchando ? COLOR_SIN_VINCULO : VERDE_OSCURO },
+                        ]}
+                    >
+                        {escuchando ? 'Te escucho con calma… toca para terminar' : 'Toca y desahógate, aquí estoy'}
+                    </Typography>
+
+                    {errorMic ? (
+                        <Typography variant="caption" color={COLOR_SIN_VINCULO} style={styles.errorText}>
+                            {errorMic}
+                        </Typography>
+                    ) : null}
+
+                    {respuestaCorta ? (
+                        <Typography variant="body" color={colors.primaryTeal} style={styles.reply}>
+                            {respuestaCorta}
+                        </Typography>
+                    ) : null}
+                </View>
+
+                <View style={styles.footer}>
+                    <Typography variant="body" color={colors.nightSlate} style={styles.quote}>
+                        {fraseDelDia}
+                    </Typography>
+                    <Typography variant="caption" color={colors.mutedText} style={styles.brand}>
+                        KAYRA · Tu espacio seguro
+                    </Typography>
+                </View>
             </View>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
+    screen: {
+        flex: 1,
+        width: '100%',
+        height: '100%',
+        backgroundColor: colors.canvasBg,
+        position: 'relative',
+        overflow: 'hidden',
+    },
+    topoLayer: {
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 0,
+    },
+    topoSvg: {
+        width: '100%',
+        height: '100%',
+    },
     root: {
         flex: 1,
+        zIndex: 1,
         justifyContent: 'space-between',
-        paddingVertical: spacing.md,
-        gap: spacing.xl,
+        paddingHorizontal: spacing.md,
+        paddingTop: spacing.lg + 6,
+        paddingBottom: spacing.md,
     },
-    header: {
+    headerCard: {
+        backgroundColor: colors.surface,
+        borderRadius: radii.card,
+        paddingHorizontal: spacing.md,
+        paddingVertical: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(15, 118, 110, 0.12)',
+        shadowColor: '#0F766E',
+        shadowOpacity: 0.08,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+        elevation: 3,
+    },
+    statusRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.sm,
+        gap: 4,
     },
-    headerLeft: { flex: 1 },
+    statusDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 999,
+    },
+    statusText: {
+        fontSize: 12,
+        lineHeight: 16,
+        fontWeight: '700',
+    },
     centerBlock: {
         flex: 1,
+        width: '100%',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: spacing.xl,
+        paddingTop: 2,
+        paddingBottom: 6,
     },
     question: {
         fontSize: 28,
         lineHeight: 34,
         textAlign: 'center',
         fontWeight: '700',
+        width: '100%',
+        marginBottom: 8,
     },
     haloWrap: {
-        width: 264,
-        height: 264,
+        width: 296,
+        height: 296,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    haloOuter: {
+    haloSvgWrap: {
         position: 'absolute',
-        width: 256,
-        height: 256,
-        borderRadius: 112,
-        backgroundColor: 'rgba(15, 118, 110, 0.08)',
-        transform: [{ rotate: '12deg' }],
+        width: 296,
+        height: 296,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    haloMid: {
+    haloLayer: {
         position: 'absolute',
-        width: 204,
-        height: 204,
-        borderRadius: 88,
-        backgroundColor: 'rgba(15, 118, 110, 0.14)',
-        transform: [{ rotate: '-18deg' }],
+        width: 296,
+        height: 296,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    haloInner: {
+    rippleRing: {
         position: 'absolute',
-        width: 154,
-        height: 154,
-        borderRadius: 68,
-        backgroundColor: 'rgba(15, 118, 110, 0.22)',
-        transform: [{ rotate: '8deg' }],
+        width: 122,
+        height: 122,
+        borderRadius: 999,
+        borderWidth: 2,
     },
-    haloActiveOuter: { backgroundColor: 'rgba(180, 83, 75, 0.10)' },
-    haloActiveMid: { backgroundColor: 'rgba(180, 83, 75, 0.18)' },
-    haloActiveInner: { backgroundColor: 'rgba(180, 83, 75, 0.28)' },
     micBtn: {
-        width: 104,
-        height: 104,
+        width: 122,
+        height: 122,
         borderRadius: radii.pill,
         backgroundColor: colors.primaryTeal,
         alignItems: 'center',
         justifyContent: 'center',
         shadowColor: colors.primaryTeal,
-        shadowOpacity: 0.28,
-        shadowRadius: 18,
+        shadowOpacity: 0.24,
+        shadowRadius: 16,
         shadowOffset: { width: 0, height: 10 },
         elevation: 6,
     },
-    micBtnRecording: { backgroundColor: '#B4534B' },
-    pressed: { transform: [{ scale: 0.96 }] },
+    micBtnRecording: { backgroundColor: colors.empathyCoral },
+    ctaHint: {
+        marginTop: -12,
+        fontSize: 15,
+        lineHeight: 20,
+        fontWeight: '600',
+        textAlign: 'center',
+    },
+    errorText: {
+        marginTop: 6,
+        textAlign: 'center',
+        paddingHorizontal: spacing.lg,
+    },
+    pressed: { transform: [{ scale: 0.97 }] },
     reply: {
+        marginTop: 10,
         textAlign: 'center',
         paddingHorizontal: spacing.lg,
         fontWeight: '600',
     },
     footer: {
+        width: '100%',
         alignItems: 'center',
-        paddingHorizontal: spacing.lg,
-        gap: spacing.xs,
+        paddingHorizontal: spacing.md,
+        paddingTop: 6,
+        paddingBottom: 28,
+        gap: 8,
     },
     quote: {
         textAlign: 'center',
-        fontSize: 16,
+        fontSize: 15,
         lineHeight: 22,
     },
     brand: {
         textAlign: 'center',
-        opacity: 0.75,
+        fontSize: 12,
+        opacity: 0.9,
     },
 });
