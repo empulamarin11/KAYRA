@@ -59,14 +59,19 @@ export const LoginScreen = () => {
           sesion?.username ||
           limpio;
 
+      // Usa el identificador real del usuario y conserva link_code por separado
+      const userId = sesion?.id || sesion?.user_id || sesion?.link_code;
+      const linkCode = sesion?.link_code || null;
+
       useKayraStore.setState((state) => ({
         isAuthenticated: true,
         backendOnline: true,
-        activeUserId: sesion.kayra_id,
-        activeRole: sesion.active_role || 'carrier',
+        activeUserId: userId,
+        activeRole: sesion?.active_role || 'carrier',
         currentUser: {
           ...(state.currentUser || {}),
-          id: sesion.kayra_id,
+          id: userId,
+          link_code: linkCode,
           username: sesion?.username || limpio,
           first_name: sesion?.first_name || nombreSesion,
           full_name: sesion?.full_name || nombreSesion,
@@ -76,13 +81,14 @@ export const LoginScreen = () => {
               ...state.snapshot,
               carrier: {
                 ...(state.snapshot.carrier || {}),
-                id: sesion.kayra_id,
+                id: userId,
+                link_code: linkCode,
                 full_name: nombreSesion,
               },
             }
             : state.snapshot,
       }));
-      router.replace(sesion.active_role === 'caregiver' ? '/(caregiver)' : '/(carrier)');
+      router.replace(sesion?.active_role === 'caregiver' ? '/(caregiver)' : '/(carrier)');
     } catch (err) {
       setAviso(err?.message || 'Usuario o contraseña incorrectos.');
     } finally {
