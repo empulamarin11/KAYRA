@@ -189,7 +189,7 @@ def _build_context_part(recent_turns: list[tuple[str, str]], relapse_score: floa
 
 
 async def _query_relapse_score(db: AsyncSession, user_id: str, embedding: list[float]) -> float:
-    """Consulta similitud histórica en pgvector; si no está disponible, retorna 0.0."""
+    """Consulta similitud histórica en pgvector; registra error si falla."""
     try:
         vec_literal = "[" + ",".join(str(x) for x in embedding) + "]"
         rows = (
@@ -202,7 +202,8 @@ async def _query_relapse_score(db: AsyncSession, user_id: str, embedding: list[f
         ).all()
         if rows:
             return max(float(r[0] or 0.0) for r in rows)
-    except Exception:
+    except Exception as exc:
+        print(f"[voice_companion] match_voice_relapses error: {exc}")
         return 0.0
     return 0.0
 
@@ -262,6 +263,7 @@ async def _persist_turn(
             relapse_score=relapse_score,
             relapse_detected=relapse_detected,
             alert_sent=alert_sent,
+            embedding=embedding,
             embedding_json=embedding,
         )
     )

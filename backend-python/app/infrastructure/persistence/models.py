@@ -5,7 +5,7 @@ from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, Stri
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.persistence.database import Base
-
+from pgvector.sqlalchemy import Vector
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -281,6 +281,7 @@ class LopdpConsentRecordModel(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
+EMBEDDING_DIM = 768
 
 class VoiceSessionModel(Base):
     __tablename__ = "voice_sessions"
@@ -302,6 +303,7 @@ class VoiceSessionModel(Base):
     relapse_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     relapse_detected: Mapped[bool] = mapped_column(Boolean, default=False)
     alert_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM), nullable=True)
     embedding_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, index=True
