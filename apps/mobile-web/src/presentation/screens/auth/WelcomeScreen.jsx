@@ -70,7 +70,7 @@ export const WelcomeScreen = () => {
         <View style={styles.marca}>
           <View style={styles.haloExterior}>
             <View style={styles.haloInterior}>
-              <KayraLogo size={30} />
+              <KayraLogo size={28} />
             </View>
           </View>
           <View>
