@@ -45,9 +45,15 @@ def _build_database_url() -> str:
 DATABASE_URL = _build_database_url()
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
+from sqlalchemy.pool import NullPool
+
 engine_kwargs: dict = {"echo": False, "future": True}
 if not IS_SQLITE:
     engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["poolclass"] = NullPool
+    engine_kwargs["connect_args"] = {
+        "statement_cache_size": 0,
+    }
 
 engine = create_async_engine(DATABASE_URL, **engine_kwargs)
 AsyncSessionLocal = async_sessionmaker(
