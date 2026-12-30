@@ -6,6 +6,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 ENV_FILE = BASE_DIR / ".env"
@@ -45,8 +46,6 @@ def _build_database_url() -> str:
 DATABASE_URL = _build_database_url()
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
-from sqlalchemy.pool import NullPool
-
 engine_kwargs: dict = {"echo": False, "future": True}
 if not IS_SQLITE:
     engine_kwargs["pool_pre_ping"] = True
@@ -77,7 +76,7 @@ async def init_db() -> None:
             try:
                 await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
                 await conn.execute(text("""
-                                        ALTER TABLE voice_checkins
+                                        ALTER TABLE voice_sessions
                                             ADD COLUMN IF NOT EXISTS embedding vector(1536)
                                         """))
                 await conn.execute(text("""
@@ -99,20 +98,20 @@ async def init_db() -> None:
                     STABLE
                     AS $$
                                         SELECT
-                                            vc.id,
-                                            vc.occurred_at,
-                                            vc.transcript,
-                                            vc.detected_mood,
-                                            vc.risk_level,
-                                            1 - (vc.embedding <=> p_query_embedding) AS similarity
-                                        FROM voice_checkins vc
-                                        WHERE vc.user_id = p_user_id
-                                          AND vc.embedding IS NOT NULL
-                                          AND vc.occurred_at >= now() - make_interval(days => p_days_lookback)
-                                          AND vc.occurred_at < now() - interval '24 hours'
-                                        ORDER BY vc.embedding <=> p_query_embedding
+                                            vs.id,
+                                            vs.occurred_at,
+                                            vs.transcript,
+                                            vs.detected_mood,
+                                            vs.risk_level,
+                                            1 - (vs.embedding <=> p_query_embedding) AS similarity
+                                        FROM voice_sessions vs
+                                        WHERE vs.user_id = p_user_id
+                                          AND vs.embedding IS NOT NULL
+                                          AND vs.occurred_at >= now() - make_interval(days => p_days_lookback)
+                                          AND vs.occurred_at < now() - interval '24 hours'
+                                        ORDER BY vs.embedding <=> p_query_embedding
                                             LIMIT p_match_count;
                                         $$;
                                         """))
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"[init_db] pgvector omitido: {exc}")
