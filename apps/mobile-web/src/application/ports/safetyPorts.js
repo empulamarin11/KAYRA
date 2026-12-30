@@ -20,3 +20,13 @@ export class RikuyRepositoryPort {
    */
   async registrarLectura() { noImplementado('RikuyRepositoryPort', 'registrarLectura'); }
 }
+
+export class AlertasRikuyPort {
+  /**
+   * Escucha en vivo las alertas de la cápsula para una persona (Portadora o Cuidadora).
+   * @param {string} usuarioId - ID de quien escucha (RKY-… o FAM-…).
+   * @param {(alerta: Readonly<object>) => void} alRecibir - Recibe cada AlertaRikuy ya traducida.
+   * @returns {() => void} Función para dejar de escuchar.
+   */
+  suscribir() { noImplementado('AlertasRikuyPort', 'suscribir'); }
+}
