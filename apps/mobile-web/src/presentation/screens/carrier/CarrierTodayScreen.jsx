@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as Speech from 'expo-speech';
 import { Bell, ChevronRight, Mic, Square, X } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
@@ -9,6 +10,7 @@ import { PerfilBienestarApiRepository } from '../../../infrastructure/api/Perfil
 import { BadgePill } from '../../components/atoms/BadgePill.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { HeaderGreeting } from '../../components/molecules/HeaderGreeting.jsx';
+import { EmotionGestureOverlay } from '../../components/organisms/EmotionGestureOverlay.jsx';
 
 const FRASES_DIARIAS = [
     'Hoy es un buen día para ir con calma, un paso a la vez. ✨',
@@ -177,6 +179,9 @@ export const CarrierTodayScreen = () => {
     const submitEmotionCheckIn = useKayraStore((s) => s.submitEmotionCheckIn);
 
     const [escuchando, setEscuchando] = useState(false);
+    const [faseVoz, setFaseVoz] = useState('idle'); // 'idle' | 'recording' | 'processing' | 'speaking'
+    const [gestoVisual, setGestoVisual] = useState(null); // 'big_hug' | 'kiss_care' | 'calm_wave' | null
+    const [gestoKey, setGestoKey] = useState(0);
     const [errorMic, setErrorMic] = useState('');
 
     const puntosReales = snapshot?.gamification?.calm_points ?? 0;
@@ -364,18 +369,64 @@ export const CarrierTodayScreen = () => {
         }, intervaloMs);
     };
 
-    const alternarMicrofono = () => {
+    const alternarMicrofono = async () => {
         setErrorMic('');
-        if (!escuchando) {
-            setEscuchando(true);
+
+        if (faseVoz === 'speaking') {
+            Speech.stop?.();
+            setEscuchando(false);
+            setFaseVoz('idle');
             return;
         }
+
+        if (faseVoz === 'processing') return;
+
+        if (!escuchando) {
+            setEscuchando(true);
+            setFaseVoz('recording');
+            return;
+        }
+
         setEscuchando(false);
-        submitEmotionCheckIn?.('calm', {
-            shareTranscriptWithCircle: false,
-            silentToast: true,
-        });
-        lanzarRecompensaPuntos(20);
+        setFaseVoz('processing');
+
+        try {
+            const baseUrl = process.env.EXPO_PUBLIC_API_URL || '';
+            const userId = currentUser?.id || snapshot?.carrier?.id || 'demo-user';
+            const res = await fetch(`${baseUrl}/communication/voice-companion/turn`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_id: userId,
+                    carrier_id: snapshot?.carrier?.unique_id || null,
+                    transcript: 'Me siento un poco triste hoy, necesito desahogarme',
+                    occurred_at: new Date().toISOString(),
+                }),
+            });
+            const data = await res.json();
+
+            submitEmotionCheckIn?.('calm', { shareTranscriptWithCircle: false, silentToast: true });
+            lanzarRecompensaPuntos(20);
+
+            setGestoVisual(data.ui_gesture || 'calm_wave');
+            setGestoKey((k) => k + 1);
+            setFaseVoz('speaking');
+
+            if (data.reply_text && Speech?.speak) {
+                Speech.stop();
+                Speech.speak(data.reply_text, {
+                    language: 'es-EC',
+                    onDone: () => setFaseVoz('idle'),
+                    onStopped: () => setFaseVoz('idle'),
+                    onError: () => setFaseVoz('idle'),
+                });
+            } else {
+                setTimeout(() => setFaseVoz('idle'), 2400);
+            }
+        } catch {
+            setErrorMic('No se pudo conectar con el acompañante.');
+            setFaseVoz('idle');
+        }
     };
 
     const headerDerecha = (
@@ -405,6 +456,11 @@ export const CarrierTodayScreen = () => {
             <FondoTopograficoKayra />
 
             <View style={styles.root}>
+                <EmotionGestureOverlay
+                    key={gestoKey}
+                    gesture={gestoVisual}
+                    visible={faseVoz === 'speaking'}
+                />
                 <Pressable
                     onPress={irAMiId}
                     style={({ pressed }) => [styles.headerCard, pressed && styles.pressed]}
@@ -475,8 +531,13 @@ export const CarrierTodayScreen = () => {
                             );
                         })}
 
-                        <View style={[styles.micBtn, escuchando && styles.micBtnRecording]}>
-                            {escuchando ? (
+                        <View
+                            style={[
+                                styles.micBtn,
+                                (escuchando || faseVoz === 'recording') && styles.micBtnRecording,
+                            ]}
+                        >
+                            {faseVoz === 'recording' || escuchando || faseVoz === 'speaking' ? (
                                 <Square size={36} color={colors.white} fill={colors.white} />
                             ) : (
                                 <Mic size={48} color={colors.white} strokeWidth={2.2} />
@@ -488,10 +549,16 @@ export const CarrierTodayScreen = () => {
                         variant="body"
                         style={[
                             styles.ctaHint,
-                            { color: escuchando ? COLOR_SIN_VINCULO : VERDE_OSCURO },
+                            { color: escuchando || faseVoz === 'recording' ? COLOR_SIN_VINCULO : VERDE_OSCURO },
                         ]}
                     >
-                        {escuchando ? 'Te escucho con calma… toca para terminar' : 'Toca y desahógate, aquí estoy'}
+                        {faseVoz === 'recording'
+                            ? 'Te escucho con calma… toca para terminar'
+                            : faseVoz === 'processing'
+                                ? 'Analizando…'
+                                : faseVoz === 'speaking'
+                                    ? 'Escuchando respuesta… toca para detener'
+                                    : 'Toca y desahógate, aquí estoy'}
                     </Typography>
 
                     {errorMic ? (
