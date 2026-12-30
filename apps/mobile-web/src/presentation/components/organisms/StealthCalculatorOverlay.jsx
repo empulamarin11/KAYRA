@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BotonDegradado } from '../atoms/BotonDegradado.jsx';
 import { Typography } from '../atoms/Typography.jsx';
 import { TextoFigma } from '../molecules/AccesoUI.jsx';
+import { MarcoFigma, useBordesFigma } from '../atoms/MarcoFigma.jsx';
 
 /** Colores y medidas del Figma A5 · Modo silencioso camuflado (nodo 1:2199). */
 const FIGMA = Object.freeze({
@@ -67,7 +67,7 @@ export const presionarTecla = (estado, tecla) => {
  * @param {{visible: boolean, onExitStealth: () => void, onSilentSos: () => void}} props
  */
 export const StealthCalculatorOverlay = ({ visible, onExitStealth, onSilentSos }) => {
-  const { top } = useSafeAreaInsets();
+  const { top } = useBordesFigma();
   const [estado, setEstado] = useState(ESTADO_INICIAL);
   const [progreso, setProgreso] = useState(0);
   const temporizador = useRef(null);
@@ -105,57 +105,59 @@ export const StealthCalculatorOverlay = ({ visible, onExitStealth, onSilentSos }
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onExitStealth}>
-      <ScrollView style={styles.fondo} contentContainerStyle={[styles.contenido, { paddingTop: Math.max(top, 24) + 14 }]}>
-        <View style={styles.encabezado}>
-          <Typography color={FIGMA.texto} accessibilityRole="header" style={styles.titulo}>Calculadora</Typography>
-          {/* Punto ámbar: transmisión silenciosa activa, sin sonido ni vibración. */}
-          <View style={styles.puntoSilencioso} accessibilityLabel="Transmisión silenciosa activa" />
-        </View>
+      <MarcoFigma>
+        <ScrollView style={styles.fondo} contentContainerStyle={[styles.contenido, { paddingTop: Math.max(top, 24) + 14 }]}>
+          <View style={styles.encabezado}>
+            <Typography color={FIGMA.texto} accessibilityRole="header" style={styles.titulo}>Calculadora</Typography>
+            {/* Punto ámbar: transmisión silenciosa activa, sin sonido ni vibración. */}
+            <View style={styles.puntoSilencioso} accessibilityLabel="Transmisión silenciosa activa" />
+          </View>
 
-        <View style={styles.pantalla}>
-          <TextoFigma talla={17} color={FIGMA.textoSuave} align="right" numberOfLines={1}>
-            {progreso > 0 ? 'Volviendo…' : estado.expresion || ' '}
+          <View style={styles.pantalla}>
+            <TextoFigma talla={17} color={FIGMA.textoSuave} align="right" numberOfLines={1}>
+              {progreso > 0 ? 'Volviendo…' : estado.expresion || ' '}
+            </TextoFigma>
+            <Typography color={FIGMA.texto} align="right" style={styles.numero} numberOfLines={1} adjustsFontSizeToFit>
+              {estado.pantalla}
+            </Typography>
+            {progreso > 0 ? <View style={[styles.barraEspera, { width: `${progreso * 100}%` }]} /> : null}
+          </View>
+
+          <View style={styles.teclado}>
+            {TECLAS.map((fila) => (
+              <View key={fila.join('')} style={styles.fila}>
+                {fila.map((tecla) => {
+                  const esIgual = tecla === '=';
+                  return (
+                    <Pressable
+                      key={tecla}
+                      accessibilityRole="button"
+                      accessibilityLabel={tecla}
+                      onPress={() => tocar(tecla)}
+                      onPressIn={esIgual ? empezarEspera : undefined}
+                      onPressOut={esIgual ? detenerEspera : undefined}
+                      style={({ pressed }) => [
+                        styles.tecla,
+                        OPERADORES.includes(tecla) && styles.teclaOperador,
+                        esIgual && styles.teclaIgual,
+                        pressed && styles.presionada,
+                      ]}
+                    >
+                      <TextoFigma talla={26} alto={30} fuerte color={esIgual ? '#FFFFFF' : FIGMA.texto}>{tecla}</TextoFigma>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+
+          <TextoFigma talla={11} alto={14} fuerte color={FIGMA.textoSuave} align="center" style={styles.ayuda}>
+            Mantén presionado «=» durante 3 s para volver.
           </TextoFigma>
-          <Typography color={FIGMA.texto} align="right" style={styles.numero} numberOfLines={1} adjustsFontSizeToFit>
-            {estado.pantalla}
-          </Typography>
-          {progreso > 0 ? <View style={[styles.barraEspera, { width: `${progreso * 100}%` }]} /> : null}
-        </View>
 
-        <View style={styles.teclado}>
-          {TECLAS.map((fila) => (
-            <View key={fila.join('')} style={styles.fila}>
-              {fila.map((tecla) => {
-                const esIgual = tecla === '=';
-                return (
-                  <Pressable
-                    key={tecla}
-                    accessibilityRole="button"
-                    accessibilityLabel={tecla}
-                    onPress={() => tocar(tecla)}
-                    onPressIn={esIgual ? empezarEspera : undefined}
-                    onPressOut={esIgual ? detenerEspera : undefined}
-                    style={({ pressed }) => [
-                      styles.tecla,
-                      OPERADORES.includes(tecla) && styles.teclaOperador,
-                      esIgual && styles.teclaIgual,
-                      pressed && styles.presionada,
-                    ]}
-                  >
-                    <TextoFigma talla={26} alto={30} fuerte color={esIgual ? '#FFFFFF' : FIGMA.texto}>{tecla}</TextoFigma>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-
-        <TextoFigma talla={11} alto={14} fuerte color={FIGMA.textoSuave} align="center" style={styles.ayuda}>
-          Mantén presionado «=» durante 3 s para volver.
-        </TextoFigma>
-
-        <BotonDegradado etiqueta="Salir" onPress={onExitStealth} idDegradado="degradadoSalirCalculadora" estilo={styles.botonSalir} />
-      </ScrollView>
+          <BotonDegradado etiqueta="Salir" onPress={onExitStealth} idDegradado="degradadoSalirCalculadora" estilo={styles.botonSalir} />
+        </ScrollView>
+      </MarcoFigma>
     </Modal>
   );
 };

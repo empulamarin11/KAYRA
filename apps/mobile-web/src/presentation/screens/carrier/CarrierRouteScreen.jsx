@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MapPin, Watch, WifiOff } from 'lucide-react-native';
 import { colors, getViewportFormat } from '../../../infrastructure/theme/tokens.js';
@@ -15,6 +14,8 @@ import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
 import { TextoFigma } from '../../components/molecules/AccesoUI.jsx';
 import { FondoCurvas } from '../../components/organisms/FondoCurvas.jsx';
 import { RutaSeguraMap } from '../../components/organisms/RutaSeguraMap.jsx';
+import { MarcoFigma, useBordesFigma } from '../../components/atoms/MarcoFigma.jsx';
+import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
 import { useGeofences } from '../../hooks/useGeofences.js';
 import { useRutaSegura } from '../../hooks/useRutaSegura.js';
 
@@ -36,11 +37,11 @@ const FIGMA = Object.freeze({
 export const CarrierRouteScreen = () => {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { top } = useSafeAreaInsets();
+  const { top } = useBordesFigma();
   // En el teléfono esta pantalla dibuja su propio encabezado; en tablet y escritorio lo pone la plantilla.
   const esTelefono = getViewportFormat(width) === '9:16';
   const [altoVisible, setAltoVisible] = useState(0);
-  const banner = useKayraStore((s) => s.banner);
+  const banner = useAvisoNuevo();
   const setBanner = useKayraStore((s) => s.setBanner);
   const { ruta: rutaConsultada, error } = useRutaSegura();
   const portadoraId = useKayraStore((s) => s.snapshot?.carrier?.unique_id);
@@ -124,18 +125,20 @@ export const CarrierRouteScreen = () => {
 
   if (!esTelefono) return <View style={styles.columna}>{contenido}{accesos}</View>;
   return (
-    <ScrollView style={styles.pantalla} onLayout={({ nativeEvent }) => setAltoVisible(nativeEvent.layout.height)} showsVerticalScrollIndicator={false}>
-      <View style={[styles.vista, { minHeight: altoVisible, paddingTop: top + 9 }]}>
-        <FondoCurvas />
-        {banner ? (
-          <View style={styles.banner}>
-            <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
-          </View>
-        ) : null}
-        {contenido}
-      </View>
-      <View style={styles.masOpciones}>{accesos}</View>
-    </ScrollView>
+    <MarcoFigma>
+      <ScrollView style={styles.pantalla} onLayout={({ nativeEvent }) => setAltoVisible(nativeEvent.layout.height)} showsVerticalScrollIndicator={false}>
+        <View style={[styles.vista, { minHeight: altoVisible, paddingTop: top + 9 }]}>
+          <FondoCurvas />
+          {banner ? (
+            <View style={styles.banner}>
+              <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
+            </View>
+          ) : null}
+          {contenido}
+        </View>
+        <View style={styles.masOpciones}>{accesos}</View>
+      </ScrollView>
+    </MarcoFigma>
   );
 };
 

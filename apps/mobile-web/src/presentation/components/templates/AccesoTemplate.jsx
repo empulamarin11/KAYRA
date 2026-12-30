@@ -1,8 +1,8 @@
 import React from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
 import { FondoAcceso } from '../organisms/FondoAcceso.jsx';
+import { MarcoFigma, useBordesFigma } from '../atoms/MarcoFigma.jsx';
 
 const ANCHO_MAXIMO = 480;
 
@@ -18,17 +18,19 @@ export const FondoAtmosfera = ({ id = 'atmosferaAcceso', colores }) => <FondoAcc
  */
 export const AccesoTemplate = ({ children, pie }) => {
     // Figma deja el botón pegado a la barra inferior del teléfono; sin esa barra necesita su propio margen.
-    const { bottom } = useSafeAreaInsets();
+    const { top, bottom } = useBordesFigma();
     return (
-    <SafeAreaView style={styles.raiz}>
-        <FondoAcceso />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-            <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-                <View style={styles.columna}>{children}</View>
-            </ScrollView>
-            {pie ? <View style={[styles.pie, { paddingBottom: bottom > 20 ? 3 : spacing.lg }]}><View style={styles.columna}>{pie}</View></View> : null}
-        </KeyboardAvoidingView>
-    </SafeAreaView>
+        <MarcoFigma>
+            <View style={[styles.raiz, { paddingTop: top, paddingBottom: bottom }]}>
+                <FondoAcceso />
+                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+                    <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                        <View style={styles.columna}>{children}</View>
+                    </ScrollView>
+                    {pie ? <View style={[styles.pie, { paddingBottom: bottom > 20 ? 3 : spacing.lg }]}><View style={styles.columna}>{pie}</View></View> : null}
+                </KeyboardAvoidingView>
+            </View>
+        </MarcoFigma>
     );
 };
 

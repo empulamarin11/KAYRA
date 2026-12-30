@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { errorId, normalizarId } from '../../../domain/identity/validacionesAcceso.js';
+import { useEscalaFigma } from '../../components/atoms/MarcoFigma.jsx';
 import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
 import { BotonDegradado } from '../../components/atoms/BotonDegradado.jsx';
 import { IconoAtras, IconoHuella } from '../../components/atoms/IconosFigma.jsx';
@@ -43,7 +44,7 @@ const explicarError = (mensaje) => {
 export const LoginScreen = () => {
   const router = useRouter();
   const { iniciarSesionDemo, cargando, error } = useIdentity();
-  const { width } = useWindowDimensions();
+  const width = useWindowDimensions().width / useEscalaFigma();
   const [id, setId] = useState('');
   const [entrandoCon, setEntrandoCon] = useState(null);
   const [aviso, setAviso] = useState(null);

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { agruparSolicitudes, momentoCorto, tratoFamiliar } from '../../../domain/communication/solicitudesCuidado.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
@@ -13,6 +12,8 @@ import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
 import { BotonSuave, FIGMA_ACCESO, TarjetaAcceso, TextoFigma } from '../../components/molecules/AccesoUI.jsx';
 import { ActiveRequestCard } from '../../components/organisms/ActiveRequestCard.jsx';
 import { FondoAcceso } from '../../components/organisms/FondoAcceso.jsx';
+import { MarcoFigma, useBordesFigma } from '../../components/atoms/MarcoFigma.jsx';
+import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
 
 const COLORES_FONDO = ['#EEFDF7', '#F2FBF9', '#F6F9E3'];
 const EVENTOS_VISIBLES = 3;
@@ -21,10 +22,10 @@ const EVENTOS_VISIBLES = 3;
 export const CaregiverRequestsScreen = () => {
     const router = useRouter();
     const { width } = useWindowDimensions();
-    const { top } = useSafeAreaInsets();
+    const { top } = useBordesFigma();
     // En el teléfono esta pantalla dibuja su propio encabezado; en tablet y escritorio lo pone la plantilla.
     const esTelefono = getViewportFormat(width) === '9:16';
-    const banner = useKayraStore((s) => s.banner);
+    const banner = useAvisoNuevo();
     const setBanner = useKayraStore((s) => s.setBanner);
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const { carrier, caregiver, care_requests: solicitudes, timeline } = useKayraStore((s) => s.snapshot);
@@ -140,20 +141,22 @@ export const CaregiverRequestsScreen = () => {
 
     if (!esTelefono) return <View>{contenido}{accesoCirculo}</View>;
     return (
-        <View style={styles.pantalla}>
-            <FondoAcceso id="fondoSolicitudes" colores={COLORES_FONDO} />
-            <ScrollView onLayout={({ nativeEvent }) => setAltoVisible(nativeEvent.layout.height)} contentContainerStyle={styles.desplazable} showsVerticalScrollIndicator={false}>
-                <View style={{ minHeight: altoVisible, paddingTop: top + 9 }}>
-                    {banner ? (
-                        <View style={styles.aviso}>
-                            <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
-                        </View>
-                    ) : null}
-                    {contenido}
-                </View>
-                {accesoCirculo}
-            </ScrollView>
-        </View>
+        <MarcoFigma>
+            <View style={styles.pantalla}>
+                <FondoAcceso id="fondoSolicitudes" colores={COLORES_FONDO} />
+                <ScrollView onLayout={({ nativeEvent }) => setAltoVisible(nativeEvent.layout.height)} contentContainerStyle={styles.desplazable} showsVerticalScrollIndicator={false}>
+                    <View style={{ minHeight: altoVisible, paddingTop: top + 9 }}>
+                        {banner ? (
+                            <View style={styles.aviso}>
+                                <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
+                            </View>
+                        ) : null}
+                        {contenido}
+                    </View>
+                    {accesoCirculo}
+                </ScrollView>
+            </View>
+        </MarcoFigma>
     );
 };
 
