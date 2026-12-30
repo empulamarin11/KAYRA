@@ -622,4 +622,301 @@ export const UserHomeScreen = () => {
                     >
                         {faseVoz === 'recording'
                             ? 'Te escucho con calma… toca para terminar'
-                            : faseVoz ===
+                            : faseVoz === 'processing'
+                                ? 'Analizando…'
+                                : faseVoz === 'speaking'
+                                    ? 'Escuchando respuesta… toca para detener'
+                                    : 'Toca y desahógate, aquí estoy'}
+                    </Typography>
+
+                    {errorMic ? (
+                        <Typography variant="caption" color={COLOR_SIN_VINCULO} style={styles.errorText}>
+                            {errorMic}
+                        </Typography>
+                    ) : null}
+                </View>
+
+                <View style={styles.footer}>
+                    <Typography variant="body" color={colors.nightSlate} style={styles.quote}>
+                        {fraseDelDia}
+                    </Typography>
+                    <Typography variant="caption" color={colors.mutedText} style={styles.brand}>
+                        KAYRA · Tu espacio seguro
+                    </Typography>
+                </View>
+            </View>
+
+            <Modal
+                visible={modalNotifVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setModalNotifVisible(false)}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.modalCard}>
+                        <View style={styles.modalHeader}>
+                            <Typography variant="h2" color={colors.nightSlate}>
+                                Notificaciones
+                            </Typography>
+                            <Pressable onPress={() => setModalNotifVisible(false)} hitSlop={8}>
+                                <X size={20} color={colors.nightSlate} />
+                            </Pressable>
+                        </View>
+                        <ScrollView style={styles.modalList}>
+                            {notificaciones.length === 0 ? (
+                                <Typography variant="body" color={colors.mutedText}>
+                                    No tienes notificaciones por ahora.
+                                </Typography>
+                            ) : (
+                                notificaciones.map((n, idx) => (
+                                    <View key={n.id || `notif-${idx}`} style={styles.notifItem}>
+                                        <Typography variant="body" style={styles.notifTitle}>
+                                            {n.title || 'Aviso KAYRA'}
+                                        </Typography>
+                                        <Typography variant="caption" color={colors.mutedText}>
+                                            {n.body || n.detail || ''}
+                                        </Typography>
+                                    </View>
+                                ))
+                            )}
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
+        </View>
+    );
+};
+
+// Alias temporal para mantener compatibilidad con imports antiguos
+export const CarrierTodayScreen = UserHomeScreen;
+
+const styles = StyleSheet.create({
+    screen: {
+        flex: 1,
+        width: '100%',
+        height: '100%',
+        backgroundColor: colors.canvasBg,
+        position: 'relative',
+        overflow: 'hidden',
+    },
+    topoLayer: {
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 0,
+    },
+    topoSvg: {
+        width: '100%',
+        height: '100%',
+    },
+    root: {
+        flex: 1,
+        zIndex: 1,
+        justifyContent: 'space-between',
+        paddingHorizontal: spacing.md,
+        paddingTop: spacing.lg + 6,
+        paddingBottom: spacing.md,
+    },
+    headerCard: {
+        backgroundColor: colors.surface,
+        borderRadius: radii.card,
+        paddingHorizontal: spacing.md,
+        paddingVertical: 11,
+        borderWidth: 1,
+        borderColor: 'rgba(15, 118, 110, 0.12)',
+        shadowColor: '#0F766E',
+        shadowOpacity: 0.08,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+        elevation: 3,
+    },
+    rightRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    bellButton: {
+        width: 36,
+        height: 36,
+        borderRadius: 999,
+        backgroundColor: 'rgba(15, 118, 110, 0.08)',
+        borderWidth: 1,
+        borderColor: 'rgba(15, 118, 110, 0.16)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+    },
+    bellCornerBadge: {
+        position: 'absolute',
+        top: -3,
+        right: -3,
+        minWidth: 17,
+        height: 17,
+        borderRadius: 999,
+        backgroundColor: COLOR_SIN_VINCULO,
+        borderWidth: 1.5,
+        borderColor: colors.surface,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 3,
+    },
+    bellCornerText: {
+        color: colors.white,
+        fontSize: 9.5,
+        lineHeight: 11,
+        fontWeight: '700',
+    },
+    statusRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    statusDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 999,
+    },
+    statusText: {
+        fontSize: 12,
+        lineHeight: 16,
+        fontWeight: '700',
+    },
+    centerBlock: {
+        flex: 1,
+        width: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: 2,
+        paddingBottom: 6,
+    },
+    question: {
+        fontSize: 28,
+        lineHeight: 34,
+        textAlign: 'center',
+        fontWeight: '700',
+        width: '100%',
+        marginBottom: 8,
+    },
+    haloWrap: {
+        width: 296,
+        height: 296,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    haloSvgWrap: {
+        position: 'absolute',
+        width: 296,
+        height: 296,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    haloLayer: {
+        position: 'absolute',
+        width: 296,
+        height: 296,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    rippleRing: {
+        position: 'absolute',
+        width: 122,
+        height: 122,
+        borderRadius: 999,
+        borderWidth: 2,
+    },
+    coinFly: {
+        position: 'absolute',
+        width: 22,
+        height: 22,
+        borderRadius: 999,
+        backgroundColor: '#F59E0B',
+        borderWidth: 1.5,
+        borderColor: '#FEF3C7',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
+    },
+    coinText: {
+        color: '#FFFBEB',
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: '700',
+    },
+    micBtn: {
+        width: 122,
+        height: 122,
+        borderRadius: radii.pill,
+        backgroundColor: colors.primaryTeal,
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowColor: colors.primaryTeal,
+        shadowOpacity: 0.24,
+        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 10 },
+        elevation: 6,
+    },
+    micBtnRecording: { backgroundColor: colors.empathyCoral },
+    ctaHint: {
+        marginTop: -12,
+        fontSize: 15,
+        lineHeight: 20,
+        fontWeight: '600',
+        textAlign: 'center',
+    },
+    errorText: {
+        marginTop: 6,
+        textAlign: 'center',
+        paddingHorizontal: spacing.lg,
+    },
+    pressed: { transform: [{ scale: 0.97 }] },
+    footer: {
+        width: '100%',
+        alignItems: 'center',
+        paddingHorizontal: spacing.md,
+        paddingTop: 6,
+        paddingBottom: 28,
+        gap: 8,
+    },
+    quote: {
+        textAlign: 'center',
+        fontSize: 15,
+        lineHeight: 22,
+    },
+    brand: {
+        textAlign: 'center',
+        fontSize: 12,
+        opacity: 0.9,
+    },
+    modalBackdrop: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.35)',
+        justifyContent: 'center',
+        padding: spacing.md,
+    },
+    modalCard: {
+        backgroundColor: colors.surface,
+        borderRadius: radii.card,
+        padding: spacing.md,
+        maxHeight: '70%',
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 12,
+    },
+    modalList: {
+        maxHeight: 320,
+    },
+    notifItem: {
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(15, 118, 110, 0.12)',
+        gap: 2,
+    },
+    notifTitle: {
+        fontWeight: '700',
+    },
+});
