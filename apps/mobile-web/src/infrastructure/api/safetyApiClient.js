@@ -27,6 +27,15 @@ export const geocercaHaciaApi = (zona) => ({
     nivel_riesgo: RIESGO_A_API[zona.risk_level] || 'precaucion',
 });
 
+/** La misma geocerca con la forma que usa el mapa de "Mi ruta segura". */
+export const geocercaParaRuta = (zona) => ({
+    identificador: zona.zone_id,
+    nombre: zona.name,
+    centro: { latitud: zona.latitude, longitud: zona.longitude },
+    radioMetros: zona.radius_meters,
+    nivelRiesgo: RIESGO_A_API[zona.risk_level] || 'precaucion',
+});
+
 /** Traduce un fallo de red o del servidor a un mensaje que la persona pueda entender. */
 export const mensajeDeError = (error) => {
     const coincidencia = /^HTTP (\d{3}): ([\s\S]*)$/.exec(String(error?.message ?? ''));

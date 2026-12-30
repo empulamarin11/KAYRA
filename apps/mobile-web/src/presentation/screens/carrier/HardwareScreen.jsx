@@ -76,7 +76,7 @@ export const HardwareScreen = () => {
     };
     const sensores = leerSensores(capsula, snapshot.telemetry);
     const bateriaBaja = sensores.bateria.valor !== null && sensores.bateria.valor <= 20;
-    return (<PantallaAtmosfera id="atmosferaPulsera" titulo="Mi pulsera" subtitulo="Conexión, batería y sensores" volverA="Mi ID" onVolver={() => router.replace('/(carrier)/identity')}>
+    return (<PantallaAtmosfera id="atmosferaPulsera" titulo="Mi pulsera" subtitulo="Conexión, batería y sensores" volverA="Mi ruta segura" onVolver={() => router.replace('/(carrier)/route')}>
       <DevicePairingCard uniqueId={carrierId} ownerName={snapshot.carrier.full_name} deviceMac={snapshot.carrier.device_mac} pairedName={`${snapshot.caregiver.full_name} (${snapshot.caregiver.unique_id})`} consentActive={snapshot.consent.is_active} showHardwareLink={false}/>
       <WatchdogStatusBar watchdog={snapshot.watchdog} onSimulateLost={simulateLost} onRestore={restoreWatchdog}/>
 

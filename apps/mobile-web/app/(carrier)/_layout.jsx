@@ -8,7 +8,7 @@ export default function CarrierLayout() {
     const isAssistant = pathname.includes('/assistant');
     const router = useRouter();
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
-    const activeTab = pathname.includes('/route')
+    const activeTab = ['/route', '/hardware', '/geofences'].some((ruta) => pathname.includes(ruta))
         ? 'route'
         : pathname.includes('/kawsay')
             ? 'kawsay'

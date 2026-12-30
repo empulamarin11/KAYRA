@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useRouter } from 'expo-router';
-import { MapPin, WifiOff } from 'lucide-react-native';
+import { MapPin, Watch, WifiOff } from 'lucide-react-native';
 import { colors } from '../../../infrastructure/theme/tokens.js';
+import { geocercaParaRuta } from '../../../infrastructure/api/safetyApiClient.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
+import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
+import { TextoFigma } from '../../components/molecules/AccesoUI.jsx';
 import { RutaSeguraMap } from '../../components/organisms/RutaSeguraMap.jsx';
+import { useGeofences } from '../../hooks/useGeofences.js';
 import { useRutaSegura } from '../../hooks/useRutaSegura.js';
 
 /** Colores y medidas del Figma A2 · Mi ruta segura (nodo 1:1807). */
@@ -29,7 +33,14 @@ const FIGMA = Object.freeze({
  */
 export const CarrierRouteScreen = () => {
   const router = useRouter();
-  const { ruta, error } = useRutaSegura();
+  const { ruta: rutaConsultada, error } = useRutaSegura();
+  const portadoraId = useKayraStore((s) => s.snapshot?.carrier?.unique_id);
+  const { zonas, sonDemo } = useGeofences(portadoraId);
+  // Si la Portadora ya configuró sus zonas, el mapa muestra esas y no las de demostración.
+  const ruta = useMemo(
+    () => (rutaConsultada && !sonDemo ? { ...rutaConsultada, geocercas: zonas.map(geocercaParaRuta) } : rutaConsultada),
+    [rutaConsultada, sonDemo, zonas],
+  );
   const nombrePortadora = useKayraStore((s) => s.snapshot?.carrier?.full_name || 'Camila');
   const nombreCuidadora = useKayraStore((s) => s.snapshot?.caregiver?.full_name || 'mamá');
   const sendCareRequest = useKayraStore((s) => s.sendCareRequest);
@@ -105,6 +116,17 @@ export const CarrierRouteScreen = () => {
         </Svg>
         <Typography variant="h3" color={colors.white} align="center" style={styles.textoBotonPrincipal}>Modo Silencioso</Typography>
       </Pressable>
+
+      <View style={styles.accesos}>
+        <BotonClaro etiqueta="Configurar mis zonas" onPress={() => router.push('/(carrier)/geofences')} estilo={styles.acceso}>
+          <MapPin size={16} color={colors.primaryTeal} />
+          <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mis zonas</TextoFigma>
+        </BotonClaro>
+        <BotonClaro etiqueta="Ver estado de mi pulsera" onPress={() => router.push('/(carrier)/hardware')} estilo={styles.acceso}>
+          <Watch size={16} color={colors.primaryTeal} />
+          <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mi pulsera</TextoFigma>
+        </BotonClaro>
+      </View>
     </View>
   );
 };
@@ -160,5 +182,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   textoBotonPrincipal: { fontSize: 16, lineHeight: 20 },
+  accesos: { flexDirection: 'row', gap: 10 },
+  acceso: { flex: 1, flexDirection: 'row', gap: 8 },
   presionado: { opacity: 0.85, transform: [{ scale: 0.99 }] },
 });
