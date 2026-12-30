@@ -29,7 +29,7 @@ const FIGMA = Object.freeze({
  */
 export const CarrierRouteScreen = () => {
   const router = useRouter();
-  const { ruta, error } = useRutaSegura();
+  const { ruta, recorrido, error } = useRutaSegura();
   const nombrePortadora = useKayraStore((s) => s.snapshot?.carrier?.full_name || 'Camila');
   const nombreCuidadora = useKayraStore((s) => s.snapshot?.caregiver?.full_name || 'mamá');
   const sendCareRequest = useKayraStore((s) => s.sendCareRequest);
@@ -62,7 +62,7 @@ export const CarrierRouteScreen = () => {
         </Pressable>
       </View>
 
-      <RutaSeguraMap ruta={ruta} nombrePortadora={nombrePortadora} />
+      <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={nombrePortadora} />
 
       {sinSenal ? (
         <View style={styles.aviso} accessibilityRole="alert">
