@@ -52,6 +52,9 @@ export class ConsultarRutaSegura {
       geocercas: Object.freeze([...geocercas]),
       riesgo: evaluarRiesgoEnGeocercas(posicion, geocercas),
       continuidad,
+      // Para la pantalla 08 · Cápsula: lectura de sensores y alertas abiertas de la misma consulta.
+      sensores: capsula?.sensores ?? null,
+      alertasAbiertas: Object.freeze([...(capsula?.alertasAbiertas ?? [])]),
       fuente: capsula?.fuente ?? 'sin_datos',
     });
   }
