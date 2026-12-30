@@ -6,8 +6,8 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.communication.voice_companion import (
+    execute_audio_voice_turn,
     execute_voice_turn,
-    transcribe_audio_bytes,
 )
 from app.interfaces.api.dependencies import get_db_session
 
@@ -61,16 +61,12 @@ async def voice_turn_audio(
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="El archivo de audio está vacío.")
     try:
-        transcript = await transcribe_audio_bytes(
-            audio_bytes,
-            filename=file.filename or "audio.m4a",
-            content_type=file.content_type or "audio/m4a",
-        )
-        result = await execute_voice_turn(
+        result = await execute_audio_voice_turn(
             db,
             user_id=user_id,
             carrier_id=carrier_id,
-            transcript=transcript,
+            audio_bytes=audio_bytes,
+            content_type=file.content_type or "audio/mp4",
             occurred_at=occurred_at,
         )
         return VoiceTurnResponse(**result.__dict__)

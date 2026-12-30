@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -15,10 +16,9 @@ from app.infrastructure.persistence.models import (
     VoiceCheckInModel,
 )
 
-OPENAI_BASE_URL = "https://api.openai.com/v1"
-EMBEDDING_MODEL = "text-embedding-3-small"
-TRANSCRIPTION_MODEL = "whisper-1"
-CHAT_MODEL = "gpt-4o-mini"
+GEMINI_BASE_URL = (
+        os.getenv("GEMINI_BASE_URL") or "https://generativelanguage.googleapis.com/v1beta"
+).rstrip("/")
 
 SYSTEM_PROMPT = """Eres KAYRA, un acompañante emocional cálido, claro y sereno (no reemplazas psicoterapia ni das diagnósticos médicos).
 Responde en español natural, empático y directo, con frases breves que suenen bien en voz alta (máximo 2-3 oraciones).
@@ -28,6 +28,7 @@ Si detectas señales de autolesión, ideación suicida o crisis grave, marca ris
 
 Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
 {
+  "transcript": "transcripción exacta de lo que dijo el usuario (si viene audio)",
   "reply_text": "respuesta hablada empática y clara",
   "detected_mood": "calm | sad | anxious | grateful | angry | urgent",
   "ui_gesture": "big_hug | kiss_care | calm_wave | none",
@@ -40,6 +41,8 @@ Reglas de ui_gesture:
 - "calm_wave": charla neutra, reflexión o respiración tranquila.
 - "none": solo si no aplica ningún gesto.
 """
+
+_DISCOVERED_EMBED_MODEL: str | None = None
 
 
 @dataclass
@@ -54,117 +57,124 @@ class VoiceTurnResult:
     relapse_score: float
 
 
-def _require_openai_key() -> str:
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+def _require_gemini_key() -> str:
+    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if not api_key:
-        raise RuntimeError("OPENAI_API_KEY no está configurada en backend-python/.env")
+        raise RuntimeError("Falta GEMINI_API_KEY en backend-python/.env")
     return api_key
 
 
-async def transcribe_audio_bytes(audio_bytes: bytes, filename: str, content_type: str) -> str:
-    api_key = _require_openai_key()
-    async with httpx.AsyncClient(timeout=45) as client:
-        res = await client.post(
-            f"{OPENAI_BASE_URL}/audio/transcriptions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            data={"model": TRANSCRIPTION_MODEL, "language": "es"},
-            files={"file": (filename or "audio.m4a", audio_bytes, content_type or "audio/m4a")},
-        )
+def _get_candidate_models() -> list[str]:
+    raw = os.getenv("GEMINI_MODELS", "")
+    models = [m.strip().removeprefix("models/") for m in raw.split(",") if m.strip()]
+    if not models:
+        raise RuntimeError("Falta GEMINI_MODELS en backend-python/.env")
+    return models
+
+
+async def _resolve_embedding_model(api_key: str) -> str:
+    global _DISCOVERED_EMBED_MODEL
+    env_model = (os.getenv("GEMINI_EMBEDDING_MODEL") or "").strip().removeprefix("models/")
+    if env_model:
+        return env_model
+    if _DISCOVERED_EMBED_MODEL:
+        return _DISCOVERED_EMBED_MODEL
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        res = await client.get(f"{GEMINI_BASE_URL}/models", params={"key": api_key})
         res.raise_for_status()
-        transcript = (res.json().get("text") or "").strip()
-        if not transcript:
-            raise ValueError("No se detectó voz clara en el audio.")
-        return transcript
+        models = res.json().get("models") or []
+
+    for item in models:
+        methods = item.get("supportedGenerationMethods") or []
+        name = (item.get("name") or "").removeprefix("models/")
+        if "embedContent" in methods and name:
+            _DISCOVERED_EMBED_MODEL = name
+            return name
+
+    raise RuntimeError("No se encontró un modelo de embeddings disponible en Gemini.")
 
 
 async def _get_embedding(text_value: str) -> list[float]:
-    api_key = _require_openai_key()
+    api_key = _require_gemini_key()
+    embed_model = await _resolve_embedding_model(api_key)
+
     async with httpx.AsyncClient(timeout=20) as client:
         res = await client.post(
-            f"{OPENAI_BASE_URL}/embeddings",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={"model": EMBEDDING_MODEL, "input": text_value[:4000]},
-        )
-        res.raise_for_status()
-        return res.json()["data"][0]["embedding"]
-
-
-async def _generate_companion_reply(
-        transcript: str,
-        relapse_score: float,
-        recent_turns: list[tuple[str, str]],
-) -> dict:
-    api_key = _require_openai_key()
-    context_lines = []
-    if recent_turns:
-        context_lines.append("Historial reciente del usuario (para mantener continuidad):")
-        for user_msg, ai_msg in reversed(recent_turns):
-            context_lines.append(f"- Usuario: {user_msg}\n- KAYRA: {ai_msg}")
-    if relapse_score >= 0.82:
-        context_lines.append(
-            f"Nota interna: similitud vectorial alta ({relapse_score:.2f}) con episodios previos similares; "
-            "acompaña con especial delicadeza sin alarmar ni decir la cifra."
-        )
-
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    if context_lines:
-        messages.append({"role": "system", "content": "\n".join(context_lines)})
-    messages.append({"role": "user", "content": transcript})
-
-    async with httpx.AsyncClient(timeout=30) as client:
-        res = await client.post(
-            f"{OPENAI_BASE_URL}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}"},
+            f"{GEMINI_BASE_URL}/models/{embed_model}:embedContent",
+            params={"key": api_key},
             json={
-                "model": CHAT_MODEL,
-                "temperature": 0.6,
-                "response_format": {"type": "json_object"},
-                "messages": messages,
+                "model": f"models/{embed_model}",
+                "content": {"parts": [{"text": text_value[:4000]}]},
             },
         )
         res.raise_for_status()
-        raw = res.json()["choices"][0]["message"]["content"]
-        parsed = json.loads(raw)
-
-    allowed_gestures = {"big_hug", "kiss_care", "calm_wave", "none"}
-    allowed_risk = {"none", "medium", "high"}
-    gesture = parsed.get("ui_gesture", "calm_wave")
-    risk = parsed.get("risk_level", "none")
-
-    return {
-        "reply_text": str(parsed["reply_text"]).strip(),
-        "detected_mood": str(parsed.get("detected_mood", "calm")).strip(),
-        "ui_gesture": gesture if gesture in allowed_gestures else "calm_wave",
-        "risk_level": risk if risk in allowed_risk else "none",
-    }
+        payload = res.json()
+        if "embedding" in payload and "values" in payload["embedding"]:
+            return payload["embedding"]["values"]
+        raise RuntimeError("Respuesta de embeddings sin valores.")
 
 
-async def execute_voice_turn(
-        db: AsyncSession,
-        *,
-        user_id: str,
-        carrier_id: str | None,
-        transcript: str,
-        occurred_at: datetime | None = None,
-) -> VoiceTurnResult:
-    clean_text = transcript.strip()
-    if not clean_text:
-        raise ValueError("El transcript está vacío.")
-    timestamp = occurred_at or datetime.now(timezone.utc)
+async def _call_gemini_json(parts: list[dict]) -> dict:
+    api_key = _require_gemini_key()
+    candidates = _get_candidate_models()
+    last_error: Exception | None = None
 
-    # 1. Historial reciente desde la BD para mantener hilo de conversación
-    recent_rows = (
-        await db.execute(
-            select(VoiceCheckInModel.transcript, VoiceCheckInModel.assistant_reply)
-            .where(VoiceCheckInModel.user_id == user_id)
-            .order_by(VoiceCheckInModel.occurred_at.desc())
-            .limit(4)
+    async with httpx.AsyncClient(timeout=45) as client:
+        for model in candidates:
+            try:
+                res = await client.post(
+                    f"{GEMINI_BASE_URL}/models/{model}:generateContent",
+                    params={"key": api_key},
+                    json={
+                        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                        "contents": [{"role": "user", "parts": parts}],
+                        "generationConfig": {
+                            "temperature": 0.6,
+                            "responseMimeType": "application/json",
+                        },
+                    },
+                )
+                res.raise_for_status()
+                data = res.json()
+                candidates_out = data.get("candidates") or []
+                raw_text = candidates_out[0]["content"]["parts"][0]["text"]
+                parsed = json.loads(raw_text)
+
+                allowed_gestures = {"big_hug", "kiss_care", "calm_wave", "none"}
+                allowed_risk = {"none", "medium", "high"}
+                gesture = parsed.get("ui_gesture", "calm_wave")
+                risk = parsed.get("risk_level", "none")
+
+                return {
+                    "transcript": str(parsed.get("transcript") or "").strip(),
+                    "reply_text": str(parsed["reply_text"]).strip(),
+                    "detected_mood": str(parsed.get("detected_mood", "calm")).strip(),
+                    "ui_gesture": gesture if gesture in allowed_gestures else "calm_wave",
+                    "risk_level": risk if risk in allowed_risk else "none",
+                }
+            except Exception as exc:
+                last_error = exc
+                continue
+
+    raise RuntimeError(f"Ningún modelo de GEMINI_MODELS respondió: {last_error}")
+
+
+def _build_context_part(recent_turns: list[tuple[str, str]], relapse_score: float) -> str:
+    lines: list[str] = []
+    if recent_turns:
+        lines.append("Historial reciente del usuario (para mantener continuidad):")
+        for user_msg, ai_msg in reversed(recent_turns):
+            lines.append(f"- Usuario: {user_msg}\n- KAYRA: {ai_msg}")
+    if relapse_score >= 0.82:
+        lines.append(
+            f"Nota interna: similitud vectorial alta ({relapse_score:.2f}) con episodios previos similares; "
+            "acompaña con especial delicadeza sin alarmar ni decir la cifra."
         )
-    ).all()
+    return "\n".join(lines)
 
-    # 2. Embedding real + consulta vectorial en pgvector
-    embedding = await _get_embedding(clean_text)
-    relapse_score = 0.0
+
+async def _query_relapse_score(db: AsyncSession, user_id: str, embedding: list[float]) -> float:
     try:
         vec_literal = "[" + ",".join(str(x) for x in embedding) + "]"
         rows = (
@@ -176,17 +186,27 @@ async def execute_voice_turn(
             )
         ).all()
         if rows:
-            relapse_score = max(float(r[0] or 0.0) for r in rows)
+            return max(float(r[0] or 0.0) for r in rows)
     except Exception:
-        relapse_score = 0.0
+        return 0.0
+    return 0.0
 
+
+async def _persist_turn(
+        db: AsyncSession,
+        *,
+        user_id: str,
+        carrier_id: str | None,
+        transcript: str,
+        occurred_at: datetime | None,
+        ai: dict,
+        embedding: list[float],
+        relapse_score: float,
+) -> VoiceTurnResult:
+    timestamp = occurred_at or datetime.now(timezone.utc)
     relapse_detected = relapse_score >= 0.82
-
-    # 3. Respuesta real del LLM (nada quemado)
-    ai = await _generate_companion_reply(clean_text, relapse_score, recent_rows)
     checkin_id = f"VC-{uuid.uuid4().hex[:12].upper()}"
 
-    # 4. Alerta solo si hay riesgo alto Y vínculo activo en BD (no falla si no hay vínculo)
     alert_sent = False
     if ai["risk_level"] == "high":
         links = (
@@ -211,14 +231,13 @@ async def execute_voice_turn(
             )
             alert_sent = True
 
-    # 5. Guardar en voice_checkins (incluye embedding)
     db.add(
         VoiceCheckInModel(
             id=checkin_id,
             user_id=user_id,
             carrier_id=carrier_id,
             occurred_at=timestamp,
-            transcript=clean_text,
+            transcript=transcript,
             assistant_reply=ai["reply_text"],
             detected_mood=ai["detected_mood"],
             ui_gesture=ai["ui_gesture"],
@@ -233,11 +252,120 @@ async def execute_voice_turn(
 
     return VoiceTurnResult(
         checkin_id=checkin_id,
-        transcript=clean_text,
+        transcript=transcript,
         reply_text=ai["reply_text"],
         detected_mood=ai["detected_mood"],
         ui_gesture=ai["ui_gesture"],
         risk_level=ai["risk_level"],
         relapse_detected=relapse_detected,
         relapse_score=round(relapse_score, 3),
+    )
+
+
+async def execute_voice_turn(
+        db: AsyncSession,
+        *,
+        user_id: str,
+        carrier_id: str | None,
+        transcript: str,
+        occurred_at: datetime | None = None,
+) -> VoiceTurnResult:
+    clean_text = transcript.strip()
+    if not clean_text:
+        raise ValueError("El transcript está vacío.")
+
+    recent_rows = (
+        await db.execute(
+            select(VoiceCheckInModel.transcript, VoiceCheckInModel.assistant_reply)
+            .where(VoiceCheckInModel.user_id == user_id)
+            .order_by(VoiceCheckInModel.occurred_at.desc())
+            .limit(4)
+        )
+    ).all()
+
+    embedding = await _get_embedding(clean_text)
+    relapse_score = await _query_relapse_score(db, user_id, embedding)
+
+    context_str = _build_context_part(recent_rows, relapse_score)
+    parts: list[dict] = []
+    if context_str:
+        parts.append({"text": context_str})
+    parts.append({"text": f"Mensaje del usuario: {clean_text}"})
+
+    ai = await _call_gemini_json(parts)
+    ai["transcript"] = clean_text
+
+    return await _persist_turn(
+        db,
+        user_id=user_id,
+        carrier_id=carrier_id,
+        transcript=clean_text,
+        occurred_at=occurred_at,
+        ai=ai,
+        embedding=embedding,
+        relapse_score=relapse_score,
+    )
+
+
+async def execute_audio_voice_turn(
+        db: AsyncSession,
+        *,
+        user_id: str,
+        carrier_id: str | None,
+        audio_bytes: bytes,
+        content_type: str,
+        occurred_at: datetime | None = None,
+) -> VoiceTurnResult:
+    if not audio_bytes:
+        raise ValueError("El archivo de audio está vacío.")
+
+    recent_rows = (
+        await db.execute(
+            select(VoiceCheckInModel.transcript, VoiceCheckInModel.assistant_reply)
+            .where(VoiceCheckInModel.user_id == user_id)
+            .order_by(VoiceCheckInModel.occurred_at.desc())
+            .limit(4)
+        )
+    ).all()
+
+    context_str = _build_context_part(recent_rows, 0.0)
+    parts: list[dict] = []
+    if context_str:
+        parts.append({"text": context_str})
+    parts.append({"text": "Escucha este audio del usuario, transcríbelo fielmente y responde."})
+    parts.append(
+        {
+            "inline_data": {
+                "mime_type": content_type or "audio/mp4",
+                "data": base64.b64encode(audio_bytes).decode("ascii"),
+            }
+        }
+    )
+
+    ai = await _call_gemini_json(parts)
+    transcript = ai["transcript"]
+    if not transcript:
+        raise ValueError("No se detectó voz clara en el audio.")
+
+    embedding = await _get_embedding(transcript)
+    relapse_score = await _query_relapse_score(db, user_id, embedding)
+
+    if relapse_score >= 0.82:
+        ai = await _call_gemini_json(
+            [
+                {"text": _build_context_part(recent_rows, relapse_score)},
+                {"text": f"Mensaje del usuario: {transcript}"},
+            ]
+        )
+        ai["transcript"] = transcript
+
+    return await _persist_turn(
+        db,
+        user_id=user_id,
+        carrier_id=carrier_id,
+        transcript=transcript,
+        occurred_at=occurred_at,
+        ai=ai,
+        embedding=embedding,
+        relapse_score=relapse_score,
     )
