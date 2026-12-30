@@ -45,7 +45,7 @@ async def link_my_points(
     if data.user_id:
         user_stmt = user_stmt.where(AuthUserModel.id == data.user_id)
     elif data.carrier_id:
-        user_stmt = user_stmt.where(AuthUserModel.kayra_id == data.carrier_id)
+        user_stmt = user_stmt.where(AuthUserModel.link_code == data.carrier_id)
 
     user = (await db.execute(user_stmt)).scalars().first()
     if user is None:
@@ -59,18 +59,18 @@ async def link_my_points(
         )
     ).scalars().first()
 
-    if profile is None and user.kayra_id:
+    if profile is None and user.link_code:
         profile = (
             await db.execute(
                 select(GamificationProfileModel).where(
-                    GamificationProfileModel.carrier_id == user.kayra_id
+                    GamificationProfileModel.carrier_id == user.link_code
                 )
             )
         ).scalars().first()
 
     created = False
     if profile is None:
-        carrier_pk = (data.carrier_id or user.kayra_id or user.id[:16])[:16]
+        carrier_pk = (data.carrier_id or user.link_code or user.id[:16])[:16]
         profile = GamificationProfileModel(
             carrier_id=carrier_pk,
             user_id=user.id,
