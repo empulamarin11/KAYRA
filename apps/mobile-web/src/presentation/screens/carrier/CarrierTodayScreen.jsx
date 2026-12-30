@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
+import { Audio } from 'expo-av';
 import { Bell, ChevronRight, Mic, Square, X } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
@@ -188,6 +189,7 @@ export const CarrierTodayScreen = () => {
     const [puntosMostrados, setPuntosMostrados] = useState(puntosReales);
     const [monedasActivas, setMonedasActivas] = useState([]);
     const conteoTimerRef = useRef(null);
+    const recordingRef = useRef(null);
     const bienestarRepoRef = useRef(new PerfilBienestarApiRepository());
 
     const [notificaciones, setNotificaciones] = useState([]);
@@ -381,31 +383,77 @@ export const CarrierTodayScreen = () => {
 
         if (faseVoz === 'processing') return;
 
+        // INICIAR GRABACIÓN REAL
         if (!escuchando) {
-            setEscuchando(true);
-            setFaseVoz('recording');
+            try {
+                const perm = await Audio.requestPermissionsAsync();
+                if (!perm.granted) {
+                    setErrorMic('Permite el acceso al micrófono para poder escucharte.');
+                    return;
+                }
+                await Audio.setAudioModeAsync({
+                    allowsRecordingIOS: true,
+                    playsInSilentModeIOS: true,
+                });
+                const { recording } = await Audio.Recording.createAsync(
+                    Audio.RecordingOptionsPresets.HIGH_QUALITY
+                );
+                recordingRef.current = recording;
+                setEscuchando(true);
+                setFaseVoz('recording');
+            } catch {
+                setErrorMic('No se pudo iniciar el micrófono.');
+                setEscuchando(false);
+                setFaseVoz('idle');
+            }
             return;
         }
 
+        // DETENER GRABACIÓN Y ENVIAR AUDIO REAL AL BACKEND
         setEscuchando(false);
         setFaseVoz('processing');
 
         try {
-            const baseUrl = process.env.EXPO_PUBLIC_API_URL || '';
-            const userId = currentUser?.id || snapshot?.carrier?.id || 'demo-user';
-            const res = await fetch(`${baseUrl}/communication/voice-companion/turn`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    user_id: userId,
-                    carrier_id: snapshot?.carrier?.unique_id || null,
-                    transcript: 'Me siento un poco triste hoy, necesito desahogarme',
-                    occurred_at: new Date().toISOString(),
-                }),
+            const rec = recordingRef.current;
+            recordingRef.current = null;
+            if (!rec) throw new Error('Sin grabación activa');
+
+            await rec.stopAndUnloadAsync();
+            const uri = rec.getURI();
+            if (!uri) throw new Error('No se pudo obtener el audio');
+
+            await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+
+            const baseUrl = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
+            const userId = currentUser?.id || snapshot?.carrier?.id;
+            if (!userId) throw new Error('No hay usuario autenticado');
+
+            const formData = new FormData();
+            formData.append('user_id', String(userId));
+            if (snapshot?.carrier?.unique_id) {
+                formData.append('carrier_id', String(snapshot.carrier.unique_id));
+            }
+            formData.append('occurred_at', new Date().toISOString());
+            formData.append('file', {
+                uri,
+                name: `kayra-${Date.now()}.m4a`,
+                type: 'audio/m4a',
             });
+
+            const res = await fetch(`${baseUrl}/communication/voice-companion/turn-audio`, {
+                method: 'POST',
+                body: formData,
+            });
+            if (!res.ok) {
+                const errBody = await res.json().catch(() => ({}));
+                throw new Error(errBody.detail || `HTTP ${res.status}`);
+            }
             const data = await res.json();
 
-            submitEmotionCheckIn?.('calm', { shareTranscriptWithCircle: false, silentToast: true });
+            submitEmotionCheckIn?.(data.detected_mood || 'calm', {
+                shareTranscriptWithCircle: false,
+                silentToast: true,
+            });
             lanzarRecompensaPuntos(20);
 
             setGestoVisual(data.ui_gesture || 'calm_wave');
@@ -421,14 +469,13 @@ export const CarrierTodayScreen = () => {
                     onError: () => setFaseVoz('idle'),
                 });
             } else {
-                setTimeout(() => setFaseVoz('idle'), 2400);
+                setFaseVoz('idle');
             }
-        } catch {
-            setErrorMic('No se pudo conectar con el acompañante.');
+        } catch (err) {
+            setErrorMic(err?.message || 'No se pudo procesar tu audio.');
             setFaseVoz('idle');
         }
     };
-
     const headerDerecha = (
         <View style={styles.rightRow}>
             <Pressable
