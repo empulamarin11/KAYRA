@@ -47,3 +47,35 @@ export const IconoVinculo = ({ color }) => (
         <Path d="M21 11.3L22.7 9.5A4.3 4.3 0 0 1 28.9 15.7L24.6 20A4.3 4.3 0 0 1 18.4 19.6M19.4 10.3A4.3 4.3 0 0 0 13.3 9.9L9 14.4A4.3 4.3 0 0 0 15 20.6L16.6 18.7M21.9 13L18.3 16.7" {...trazo(color)} />
     </Svg>
 );
+
+export const IconoInicio = ({ color }) => (
+    <Svg width={40} height={30} viewBox="0 0.7 40 30">
+        <Path d="M11.25 24V14.75L19.5 8.4L27.75 14.75V24ZM16.75 24V17.6H22.3V24" {...trazo(color, 1.5)} />
+    </Svg>
+);
+
+export const IconoRuta = ({ color }) => (
+    <Svg width={40} height={30} viewBox="0 0.7 40 30">
+        <Path d="M11.25 11.1L16.75 8.35L22.25 11.1L27.8 8.35V22.1L22.25 24.9L16.75 22.1L11.25 24.9ZM16.75 8.35V22.1M22.25 11.1V24.9" {...trazo(color, 1.5)} />
+    </Svg>
+);
+
+export const IconoCalma = ({ color }) => (
+    <Svg width={40} height={30} viewBox="0 0.7 40 30">
+        <Path d="M19.5 12.6L18.3 11.4A4.65 4.65 0 1 0 11.7 17.9L19.5 24.9L27.6 17.6A4.6 4.6 0 1 0 21.1 11Z" {...trazo(color, 1.5)} />
+    </Svg>
+);
+
+export const IconoIdentidad = ({ color }) => (
+    <Svg width={40} height={30} viewBox="0 0.7 40 30">
+        <Path d="M11.25 11.1H27.75V22.2H11.25ZM14.9 14.8H17.65V18.5H14.9ZM21.4 14.8H26M21.4 18.5H26" {...trazo(color, 1.5)} />
+    </Svg>
+);
+
+/** Punto de ubicación suelto, para el mapa y el botón "Avísale a mamá". */
+export const IconoPunto = ({ color, size = 18 }) => (
+    <Svg width={size} height={size * 1.2} viewBox="0 0 15 18">
+        <Path d="M7.5 17C5.2 14.2 1 10.9 1 7.2A6.4 6.4 0 0 1 14 7.2C14 10.9 9.8 14.2 7.5 17Z" {...trazo(color, 1.5)} />
+        <Circle cx="7.5" cy="7.3" r="2.6" {...trazo(color, 1.5)} />
+    </Svg>
+);

@@ -9,13 +9,14 @@ const ACTIVO = '#0F766E';
 const INACTIVO = '#4F6B62';
 
 /**
- * Menú inferior de la persona cuidadora en el teléfono (Figma: En Vivo, Solicitudes, Vincular ID).
- * @param {{tabs: {key: string, label: string, icon: (color: string) => React.ReactNode, badgeCount?: number}[], activeKey: string, onSelect: (key: string) => void}} props
+ * Menú inferior del teléfono, para la portadora y para su familiar (Figma).
+ * fondo: color de la barra; Figma usa crema o gris claro según la pantalla.
+ * @param {{tabs: {key: string, label: string, icon: (color: string) => React.ReactNode, badgeCount?: number}[], activeKey: string, onSelect: (key: string) => void, fondo?: string}} props
  */
-export const NavegacionFamiliar = ({ tabs, activeKey, onSelect }) => {
+export const NavegacionFamiliar = ({ tabs, activeKey, onSelect, fondo = '#FFFCF5' }) => {
     const { bottom } = useSafeAreaInsets();
     return (
-        <View style={[styles.barra, { paddingBottom: Math.max(bottom - 7, 5) }]}>
+        <View style={[styles.barra, { backgroundColor: fondo, paddingBottom: Math.max(bottom - 7, 5) }]}>
             {tabs.map((tab) => {
                 const activo = tab.key === activeKey;
                 const color = activo ? ACTIVO : INACTIVO;
@@ -44,7 +45,7 @@ export const NavegacionFamiliar = ({ tabs, activeKey, onSelect }) => {
 };
 
 const styles = StyleSheet.create({
-    barra: { flexDirection: 'row', gap: 1, paddingTop: 4, paddingHorizontal: 11.5, borderTopWidth: 1, borderTopColor: '#DCEAE6', backgroundColor: '#FFFCF5' },
+    barra: { flexDirection: 'row', gap: 1, paddingTop: 4, paddingHorizontal: 11.5, borderTopWidth: 1, borderTopColor: '#DCEAE6' },
     opcion: { flex: 1, height: 54, paddingTop: 2, alignItems: 'center', borderRadius: 18 },
     opcionActiva: { backgroundColor: '#E8F3EC' },
     insignia: { position: 'absolute', top: 4, left: '58%', minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.empathyCoral },

@@ -11,7 +11,7 @@ export const TituloFigma = ({ style, ...props }) => {
         <Typography
             key={lista ? 'figma' : 'temporal'}
             {...props}
-            style={[style, { fontFamily: lista ? 'PlusJakartaSans_600SemiBold' : 'PlusJakartaSans_700Bold', fontWeight: 'normal' }]}
+            style={[style, { fontFamily: lista ? 'PlusJakartaSans_600SemiBold' : 'PlusJakartaSans_700Bold', fontWeight: 'normal', includeFontPadding: false }]}
         />
     );
 };

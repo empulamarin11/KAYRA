@@ -1,27 +1,29 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MapPin, Watch, WifiOff } from 'lucide-react-native';
-import { colors } from '../../../infrastructure/theme/tokens.js';
+import { colors, getViewportFormat } from '../../../infrastructure/theme/tokens.js';
 import { geocercaParaRuta } from '../../../infrastructure/api/safetyApiClient.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
-import { Typography } from '../../components/atoms/Typography.jsx';
 import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
+import { BotonDegradado } from '../../components/atoms/BotonDegradado.jsx';
+import { IconoCambio, IconoPunto } from '../../components/atoms/IconosFigma.jsx';
+import { LogoAcceso } from '../../components/atoms/LogoAcceso.jsx';
+import { Typography } from '../../components/atoms/Typography.jsx';
+import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
 import { TextoFigma } from '../../components/molecules/AccesoUI.jsx';
+import { FondoCurvas } from '../../components/organisms/FondoCurvas.jsx';
 import { RutaSeguraMap } from '../../components/organisms/RutaSeguraMap.jsx';
 import { useGeofences } from '../../hooks/useGeofences.js';
 import { useRutaSegura } from '../../hooks/useRutaSegura.js';
 
 /** Colores y medidas del Figma A2 · Mi ruta segura (nodo 1:1807). */
 const FIGMA = Object.freeze({
+  fondo: '#F3FCFA',
   textoFuerte: '#163C36',
-  identidad: '#E7F7EF',
   pildoraRol: '#E6F2EE',
   botonSuave: '#E5F2ED',
-  degradadoInicio: '#0F766E',
-  degradadoFin: '#115E59',
   ambarFondo: '#FEF3C7',
   ambarTexto: '#92400E',
 });
@@ -33,6 +35,13 @@ const FIGMA = Object.freeze({
  */
 export const CarrierRouteScreen = () => {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
+  // En el teléfono esta pantalla dibuja su propio encabezado; en tablet y escritorio lo pone la plantilla.
+  const esTelefono = getViewportFormat(width) === '9:16';
+  const [altoVisible, setAltoVisible] = useState(0);
+  const banner = useKayraStore((s) => s.banner);
+  const setBanner = useKayraStore((s) => s.setBanner);
   const { ruta: rutaConsultada, error } = useRutaSegura();
   const portadoraId = useKayraStore((s) => s.snapshot?.carrier?.unique_id);
   const { zonas, sonDemo } = useGeofences(portadoraId);
@@ -59,32 +68,29 @@ export const CarrierRouteScreen = () => {
     router.replace('/(caregiver)');
   };
 
-  return (
-    <View style={styles.raiz}>
-      <View style={styles.encabezado}>
-        <View style={styles.titulo}>
-          <View style={styles.identidad}>
-            <KayraLogo size={34} />
-          </View>
-          <Typography variant="display" color={FIGMA.textoFuerte} style={styles.textoTitulo}>Mi ruta segura</Typography>
-        </View>
-        <Pressable onPress={cambiarRol} accessibilityRole="button" accessibilityLabel="Cambiar vista de rol" style={({ pressed }) => [styles.pildoraRol, pressed && styles.presionado]}>
-          <Typography variant="micro" color={colors.primaryTeal} style={styles.textoRol}>Cambiar vista de rol ⇄</Typography>
-        </Pressable>
+  const contenido = (
+    <>
+      <View style={styles.titulo}>
+        <LogoAcceso />
+        <Typography color={FIGMA.textoFuerte} accessibilityRole="header" style={styles.textoTitulo}>Mi ruta segura</Typography>
       </View>
+      <BotonClaro etiqueta="Cambiar vista de rol" onPress={cambiarRol} estilo={styles.pildoraRol}>
+        <TextoFigma talla={11} alto={14} fuerte color={colors.primaryTeal}>Cambiar vista de rol</TextoFigma>
+        <IconoCambio color={colors.primaryTeal} />
+      </BotonClaro>
 
-      <RutaSeguraMap ruta={ruta} nombrePortadora={nombrePortadora} />
+      <RutaSeguraMap ruta={ruta} nombrePortadora={nombrePortadora} esDemostracion={sonDemo && !ruta?.enVivo} estilo={[styles.mapa, esTelefono && styles.mapaTelefono]} />
 
       {sinSenal ? (
         <View style={styles.aviso} accessibilityRole="alert">
           <WifiOff size={18} color={FIGMA.ambarTexto} />
-          <Typography variant="caption" color={FIGMA.ambarTexto} style={styles.textoAviso}>
+          <TextoFigma talla={13} alto={18} color={FIGMA.ambarTexto} style={styles.textoAviso}>
             {`Tu pulsera perdió señal. ${nombreCuidadora} ve tu última ubicación conocida, no una posición en vivo.`}
-          </Typography>
+          </TextoFigma>
         </View>
       ) : null}
       {error && !ruta ? (
-        <Typography variant="caption" color={colors.empathyCoral}>{`No pudimos cargar tu ruta: ${error}`}</Typography>
+        <TextoFigma talla={13} alto={18} color={colors.empathyCoral} style={styles.error}>{`No pudimos cargar tu ruta: ${error}`}</TextoFigma>
       ) : null}
 
       <Pressable
@@ -93,96 +99,65 @@ export const CarrierRouteScreen = () => {
         accessibilityLabel="Avísale a mamá que vas por esta ruta"
         style={({ pressed }) => [styles.botonSuave, pressed && styles.presionado]}
       >
-        <MapPin size={18} color={FIGMA.textoFuerte} style={styles.iconoBoton} />
-        <Typography variant="h3" color={FIGMA.textoFuerte} align="center" style={styles.textoBotonSuave}>
+        <View style={styles.iconoBoton}><IconoPunto color={FIGMA.textoFuerte} size={16} /></View>
+        <TextoFigma talla={17} alto={22} fuerte color={FIGMA.textoFuerte} align="center">
           {avisoEnviado ? 'Aviso enviado a mamá ✓' : 'Avísale a mamá'}
-        </Typography>
+        </TextoFigma>
       </Pressable>
+      <BotonDegradado etiqueta="Modo Silencioso" onPress={() => setStealthVisible(true)} idDegradado="degradadoModoSilencioso" />
+    </>
+  );
 
-      <Pressable
-        onPress={() => setStealthVisible(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Activar Modo Silencioso"
-        style={({ pressed }) => [styles.botonPrincipal, pressed && styles.presionado]}
-      >
-        <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
-          <Defs>
-            <LinearGradient id="degradadoModoSilencioso" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor={FIGMA.degradadoInicio} />
-              <Stop offset="1" stopColor={FIGMA.degradadoFin} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="100" fill="url(#degradadoModoSilencioso)" />
-        </Svg>
-        <Typography variant="h3" color={colors.white} align="center" style={styles.textoBotonPrincipal}>Modo Silencioso</Typography>
-      </Pressable>
-
-      <View style={styles.accesos}>
-        <BotonClaro etiqueta="Configurar mis zonas" onPress={() => router.push('/(carrier)/geofences')} estilo={styles.acceso}>
-          <MapPin size={16} color={colors.primaryTeal} />
-          <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mis zonas</TextoFigma>
-        </BotonClaro>
-        <BotonClaro etiqueta="Ver estado de mi pulsera" onPress={() => router.push('/(carrier)/hardware')} estilo={styles.acceso}>
-          <Watch size={16} color={colors.primaryTeal} />
-          <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mi pulsera</TextoFigma>
-        </BotonClaro>
-      </View>
+  // No están en Figma: en el teléfono quedan debajo de la primera vista, al deslizar.
+  const accesos = (
+    <View style={styles.accesos}>
+      <BotonClaro etiqueta="Configurar mis zonas" onPress={() => router.push('/(carrier)/geofences')} estilo={styles.acceso}>
+        <MapPin size={16} color={colors.primaryTeal} />
+        <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mis zonas</TextoFigma>
+      </BotonClaro>
+      <BotonClaro etiqueta="Ver estado de mi pulsera" onPress={() => router.push('/(carrier)/hardware')} estilo={styles.acceso}>
+        <Watch size={16} color={colors.primaryTeal} />
+        <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mi pulsera</TextoFigma>
+      </BotonClaro>
     </View>
+  );
+
+  if (!esTelefono) return <View style={styles.columna}>{contenido}{accesos}</View>;
+  return (
+    <ScrollView style={styles.pantalla} onLayout={({ nativeEvent }) => setAltoVisible(nativeEvent.layout.height)} showsVerticalScrollIndicator={false}>
+      <View style={[styles.vista, { minHeight: altoVisible, paddingTop: top + 9 }]}>
+        <FondoCurvas />
+        {banner ? (
+          <View style={styles.banner}>
+            <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
+          </View>
+        ) : null}
+        {contenido}
+      </View>
+      <View style={styles.masOpciones}>{accesos}</View>
+    </ScrollView>
   );
 };
 
+// Medidas tomadas del marco de Figma de 390 × 844.
 const styles = StyleSheet.create({
-  raiz: { width: '100%', maxWidth: 430, alignSelf: 'center', gap: 14 },
-  encabezado: { gap: 10 },
+  pantalla: { flex: 1, backgroundColor: FIGMA.fondo },
+  vista: { paddingHorizontal: 20, paddingBottom: 32 },
+  columna: { width: '100%', maxWidth: 430, alignSelf: 'center' },
+  banner: { marginBottom: 12 },
   titulo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  identidad: {
-    width: 46,
-    height: 46,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: FIGMA.identidad,
-  },
-  textoTitulo: { fontSize: 30, lineHeight: 34, fontWeight: '700', flexShrink: 1 },
-  pildoraRol: {
-    alignSelf: 'flex-start',
-    height: 28,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    justifyContent: 'center',
-    backgroundColor: FIGMA.pildoraRol,
-  },
-  textoRol: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
-  aviso: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: FIGMA.ambarFondo,
-  },
+  textoTitulo: { flexShrink: 1, fontSize: 30, fontFamily: 'PlusJakartaSans_700Bold', fontWeight: 'normal', lineHeight: 36, marginTop: -12 },
+  pildoraRol: { alignSelf: 'flex-start', minHeight: 28, height: 28, flexDirection: 'row', gap: 3, marginTop: 17, borderWidth: 0, borderRadius: 14, paddingHorizontal: 13, backgroundColor: FIGMA.pildoraRol },
+  mapa: { marginTop: 15, marginBottom: 13 },
+  // Ocupa lo que sobra: 420 de alto en el marco de Figma y más o menos en otros teléfonos.
+  mapaTelefono: { aspectRatio: undefined, flexGrow: 1, flexBasis: 320 },
+  aviso: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 13, padding: 12, borderRadius: 16, backgroundColor: FIGMA.ambarFondo },
   textoAviso: { flex: 1 },
-  botonSuave: {
-    height: 60,
-    borderRadius: 24,
-    justifyContent: 'center',
-    backgroundColor: FIGMA.botonSuave,
-  },
-  iconoBoton: { position: 'absolute', left: 16 },
-  textoBotonSuave: { fontSize: 17, lineHeight: 22 },
-  botonPrincipal: {
-    height: 60,
-    borderRadius: 16,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    shadowColor: '#115E59',
-    shadowOpacity: 0.24,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 3,
-  },
-  textoBotonPrincipal: { fontSize: 16, lineHeight: 20 },
-  accesos: { flexDirection: 'row', gap: 10 },
+  error: { marginBottom: 13 },
+  botonSuave: { height: 60, marginBottom: 14, borderRadius: 28, justifyContent: 'center', paddingLeft: 20, backgroundColor: FIGMA.botonSuave },
+  iconoBoton: { position: 'absolute', left: 13, top: 15 },
+  accesos: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  masOpciones: { paddingHorizontal: 20, paddingBottom: 24 },
   acceso: { flex: 1, flexDirection: 'row', gap: 8 },
   presionado: { opacity: 0.85, transform: [{ scale: 0.99 }] },
 });
