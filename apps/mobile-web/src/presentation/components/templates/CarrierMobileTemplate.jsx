@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { AlertBanner } from '../molecules/AlertBanner.jsx';
 import { BottomNavigationBar } from '../organisms/BottomNavigationBar.jsx';
 import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 
@@ -18,13 +17,12 @@ export const CarrierMobileTemplate = ({
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isMobile = format === '9:16';
-    const banner = useKayraStore((s) => s.banner);
-    const setBanner = useKayraStore((s) => s.setBanner);
     const setSimulatorOpen = useKayraStore((s) => s.setSimulatorDrawerOpen);
-    const carrierId = useKayraStore((s) => s.snapshot.carrier.unique_id);
+    const carrierId = useKayraStore((s) => s.snapshot?.carrier?.unique_id ?? '');
+    const isTodayFullBleed = isMobile && activeTab === 'today';
 
     return (
-        <SafeAreaView style={styles.safe}>
+        <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
             <View style={styles.root}>
                 {!isMobile && !immersive ? (
                     <ResponsiveSidebarNav
@@ -39,7 +37,7 @@ export const CarrierMobileTemplate = ({
                 ) : null}
 
                 <View style={styles.mainColumn}>
-                    {immersive ? (
+                    {immersive || isTodayFullBleed ? (
                         <View style={styles.immersiveContent}>{children}</View>
                     ) : (
                         <ScrollView
@@ -47,14 +45,6 @@ export const CarrierMobileTemplate = ({
                             contentContainerStyle={styles.scrollContent}
                             showsVerticalScrollIndicator={false}
                         >
-                            {banner ? (
-                                <AlertBanner
-                                    tone={banner.tone}
-                                    title={banner.title}
-                                    message={banner.message}
-                                    onDismiss={() => setBanner(null)}
-                                />
-                            ) : null}
                             <View
                                 style={[
                                     styles.gridContainer,
@@ -88,19 +78,24 @@ const styles = StyleSheet.create({
     mainColumn: {
         flex: 1,
         position: 'relative',
+        backgroundColor: colors.canvasBg,
     },
     immersiveContent: {
         flex: 1,
+        width: '100%',
+        height: '100%',
     },
     scroll: {
         flex: 1,
     },
     scrollContent: {
+        flexGrow: 1,
         padding: spacing.lg,
         gap: spacing.lg,
         paddingBottom: spacing.xxl,
     },
     gridContainer: {
+        flex: 1,
         gap: spacing.lg,
     },
     tabletGrid: {

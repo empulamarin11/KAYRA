@@ -176,8 +176,24 @@ export const CarrierTodayScreen = () => {
     const submitEmotionCheckIn = useKayraStore((s) => s.submitEmotionCheckIn);
 
     const [escuchando, setEscuchando] = useState(false);
-    const [respuestaCorta, setRespuestaCorta] = useState('');
     const [errorMic, setErrorMic] = useState('');
+
+    const puntosReales = snapshot?.gamification?.calm_points ?? 0;
+    const [puntosMostrados, setPuntosMostrados] = useState(puntosReales);
+    const [monedasActivas, setMonedasActivas] = useState([]);
+    const conteoTimerRef = useRef(null);
+
+    useEffect(() => {
+        setPuntosMostrados(puntosReales);
+    }, [puntosReales]);
+
+    useEffect(() => {
+        return () => {
+            if (conteoTimerRef.current) {
+                clearInterval(conteoTimerRef.current);
+            }
+        };
+    }, []);
 
     const nombreUsuario = useMemo(() => {
         const crudo =
@@ -191,7 +207,6 @@ export const CarrierTodayScreen = () => {
 
     const inicial = nombreUsuario.slice(0, 1).toUpperCase();
     const tieneVinculo = Boolean(snapshot?.caregiver?.full_name && snapshot?.caregiver?.id);
-    const puntos = snapshot?.gamification?.calm_points ?? 0;
     const colorEstadoVinculo = tieneVinculo ? COLOR_VINCULADO : COLOR_SIN_VINCULO;
 
     const fraseDelDia = useMemo(() => {
@@ -203,16 +218,62 @@ export const CarrierTodayScreen = () => {
         router.replace('/(carrier)/identity');
     };
 
+    const lanzarRecompensaPuntos = (delta = 20) => {
+        if (conteoTimerRef.current) {
+            clearInterval(conteoTimerRef.current);
+        }
+
+        const cantidadFichas = 5;
+        const inicio = puntosMostrados;
+        const destino = inicio + delta;
+
+        const nuevas = Array.from({ length: cantidadFichas }, (_, i) => ({
+            id: `${Date.now()}-${i}`,
+            anim: new Animated.Value(0),
+            offsetX: (i - 2) * 14,
+        }));
+        setMonedasActivas(nuevas);
+
+        nuevas.forEach((ficha, idx) => {
+            Animated.sequence([
+                Animated.delay(idx * 90),
+                Animated.timing(ficha.anim, {
+                    toValue: 1,
+                    duration: 620,
+                    easing: Easing.out(Easing.cubic),
+                    useNativeDriver: false,
+                }),
+            ]).start(({ finished }) => {
+                if (finished && idx === nuevas.length - 1) {
+                    setMonedasActivas([]);
+                }
+            });
+        });
+
+        const intervaloMs = Math.max(25, Math.min(60, Math.floor(750 / Math.max(delta, 1))));
+        let actual = inicio;
+        conteoTimerRef.current = setInterval(() => {
+            actual += 1;
+            setPuntosMostrados(actual);
+            if (actual >= destino) {
+                clearInterval(conteoTimerRef.current);
+                conteoTimerRef.current = null;
+            }
+        }, intervaloMs);
+    };
+
     const alternarMicrofono = () => {
         setErrorMic('');
         if (!escuchando) {
-            setRespuestaCorta('');
             setEscuchando(true);
             return;
         }
         setEscuchando(false);
-        submitEmotionCheckIn?.('calm');
-        setRespuestaCorta('Te escucho. Un abrazo grande para hoy 🫂');
+        submitEmotionCheckIn?.('calm', {
+            shareTranscriptWithCircle: false,
+            silentToast: true,
+        });
+        lanzarRecompensaPuntos(20);
     };
 
     return (
@@ -239,7 +300,7 @@ export const CarrierTodayScreen = () => {
                             </View>
                         }
                         initials={inicial}
-                        rightSlot={<BadgePill label={`✨ ${puntos} pts`} tone="amber" />}
+                        rightSlot={<BadgePill label={`✨ ${puntosMostrados} pts`} tone="amber" />}
                     />
                 </Pressable>
 
@@ -255,6 +316,41 @@ export const CarrierTodayScreen = () => {
                         style={({ pressed }) => [styles.haloWrap, pressed && styles.pressed]}
                     >
                         <HaloOrganico escuchando={escuchando} />
+
+                        {monedasActivas.map((ficha) => {
+                            const translateX = ficha.anim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [ficha.offsetX, 118],
+                            });
+                            const translateY = ficha.anim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0, -250],
+                            });
+                            const opacity = ficha.anim.interpolate({
+                                inputRange: [0, 0.15, 0.85, 1],
+                                outputRange: [0, 1, 1, 0],
+                            });
+                            const scale = ficha.anim.interpolate({
+                                inputRange: [0, 0.5, 1],
+                                outputRange: [0.7, 1.15, 0.65],
+                            });
+
+                            return (
+                                <Animated.View
+                                    key={ficha.id}
+                                    pointerEvents="none"
+                                    style={[
+                                        styles.coinFly,
+                                        { opacity, transform: [{ translateX }, { translateY }, { scale }] },
+                                    ]}
+                                >
+                                    <Typography variant="caption" style={styles.coinText}>
+                                        ●
+                                    </Typography>
+                                </Animated.View>
+                            );
+                        })}
+
                         <View style={[styles.micBtn, escuchando && styles.micBtnRecording]}>
                             {escuchando ? (
                                 <Square size={36} color={colors.white} fill={colors.white} />
@@ -277,12 +373,6 @@ export const CarrierTodayScreen = () => {
                     {errorMic ? (
                         <Typography variant="caption" color={COLOR_SIN_VINCULO} style={styles.errorText}>
                             {errorMic}
-                        </Typography>
-                    ) : null}
-
-                    {respuestaCorta ? (
-                        <Typography variant="body" color={colors.primaryTeal} style={styles.reply}>
-                            {respuestaCorta}
                         </Typography>
                     ) : null}
                 </View>
@@ -400,6 +490,24 @@ const styles = StyleSheet.create({
         borderRadius: 999,
         borderWidth: 2,
     },
+    coinFly: {
+        position: 'absolute',
+        width: 22,
+        height: 22,
+        borderRadius: 999,
+        backgroundColor: '#F59E0B',
+        borderWidth: 1.5,
+        borderColor: '#FEF3C7',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
+    },
+    coinText: {
+        color: '#FFFBEB',
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: '700',
+    },
     micBtn: {
         width: 122,
         height: 122,
@@ -427,12 +535,6 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.lg,
     },
     pressed: { transform: [{ scale: 0.97 }] },
-    reply: {
-        marginTop: 10,
-        textAlign: 'center',
-        paddingHorizontal: spacing.lg,
-        fontWeight: '600',
-    },
     footer: {
         width: '100%',
         alignItems: 'center',
