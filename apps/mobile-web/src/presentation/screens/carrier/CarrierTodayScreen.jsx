@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronRight, Mic, Square } from 'lucide-react-native';
+import { Bell, ChevronRight, Mic, Square, X } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
+import { PerfilBienestarApiRepository } from '../../../infrastructure/api/PerfilBienestarApiRepository.js';
 import { BadgePill } from '../../components/atoms/BadgePill.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { HeaderGreeting } from '../../components/molecules/HeaderGreeting.jsx';
@@ -182,10 +183,89 @@ export const CarrierTodayScreen = () => {
     const [puntosMostrados, setPuntosMostrados] = useState(puntosReales);
     const [monedasActivas, setMonedasActivas] = useState([]);
     const conteoTimerRef = useRef(null);
+    const bienestarRepoRef = useRef(new PerfilBienestarApiRepository());
+
+    const [notificaciones, setNotificaciones] = useState([]);
+    const [unreadCountApi, setUnreadCountApi] = useState(null);
+    const [modalNotifVisible, setModalNotifVisible] = useState(false);
 
     useEffect(() => {
         setPuntosMostrados(puntosReales);
     }, [puntosReales]);
+
+    const cargarNotificaciones = useCallback(async () => {
+        const repo = bienestarRepoRef.current;
+        if (typeof repo.obtenerNotificacionesActuales === 'function') {
+            try {
+                const data = await repo.obtenerNotificacionesActuales();
+                const lista = Array.isArray(data)
+                    ? data
+                    : Array.isArray(data?.items)
+                        ? data.items
+                        : Array.isArray(data?.notifications)
+                            ? data.notifications
+                            : [];
+
+                setNotificaciones(lista);
+                if (typeof data?.unread_count === 'number') {
+                    setUnreadCountApi(data.unread_count);
+                } else {
+                    setUnreadCountApi(lista.filter((n) => !n.is_read).length);
+                }
+                return;
+            } catch {
+                // Respaldo al snapshot si el endpoint aún no está disponible
+            }
+        }
+
+        const fallback = [];
+        const alerts = Array.isArray(snapshot?.alerts) ? snapshot.alerts : [];
+        const careReqs = Array.isArray(snapshot?.care_requests) ? snapshot.care_requests : [];
+
+        alerts.forEach((a, idx) => {
+            fallback.push({
+                id: a.alert_id || `alert-${idx}`,
+                title: a.title || 'Alerta de seguridad',
+                body: a.description || 'Revisa el estado de tu pulsera.',
+                is_read: Boolean(a.acknowledged),
+            });
+        });
+
+        careReqs
+            .filter((r) => r.status === 'pending')
+            .forEach((r, idx) => {
+                fallback.push({
+                    id: r.request_id || `req-${idx}`,
+                    title: r.title || 'Solicitud de cuidado',
+                    body: r.message || 'Tienes una solicitud pendiente.',
+                    is_read: false,
+                });
+            });
+
+        setNotificaciones(fallback);
+        setUnreadCountApi(fallback.filter((n) => !n.is_read).length);
+    }, [snapshot]);
+
+    useEffect(() => {
+        let activo = true;
+        (async () => {
+            try {
+                const vinculado = await bienestarRepoRef.current.vincularPuntosActual();
+                if (!activo || !vinculado) return;
+                if (typeof vinculado.calm_points === 'number') {
+                    setPuntosMostrados(vinculado.calm_points);
+                }
+            } catch {
+                // Mantiene el caché offline si no hay conexión
+            }
+            if (activo) {
+                await cargarNotificaciones();
+            }
+        })();
+        return () => {
+            activo = false;
+        };
+    }, [cargarNotificaciones]);
 
     useEffect(() => {
         return () => {
@@ -194,6 +274,28 @@ export const CarrierTodayScreen = () => {
             }
         };
     }, []);
+
+    const noLeidas = useMemo(() => {
+        if (typeof unreadCountApi === 'number') return unreadCountApi;
+        return notificaciones.filter((n) => !n.is_read).length;
+    }, [unreadCountApi, notificaciones]);
+
+    const abrirNotificaciones = async () => {
+        setModalNotifVisible(true);
+        if (noLeidas <= 0) return;
+
+        setUnreadCountApi(0);
+        setNotificaciones((prev) => prev.map((n) => ({ ...n, is_read: true })));
+
+        const repo = bienestarRepoRef.current;
+        if (typeof repo.marcarNotificacionesLeidas === 'function') {
+            try {
+                await repo.marcarNotificacionesLeidas();
+            } catch {
+                // Si falla, el siguiente fetch sincronizará con la BD
+            }
+        }
+    };
 
     const nombreUsuario = useMemo(() => {
         const crudo =
@@ -276,6 +378,28 @@ export const CarrierTodayScreen = () => {
         lanzarRecompensaPuntos(20);
     };
 
+    const headerDerecha = (
+        <View style={styles.rightRow}>
+            <Pressable
+                onPress={abrirNotificaciones}
+                accessibilityRole="button"
+                accessibilityLabel="Notificaciones"
+                hitSlop={6}
+                style={({ pressed }) => [styles.bellButton, pressed && styles.pressed]}
+            >
+                <Bell size={18} color={VERDE_OSCURO} strokeWidth={2.2} />
+                {noLeidas > 0 ? (
+                    <View style={styles.bellCornerBadge}>
+                        <Typography variant="caption" style={styles.bellCornerText}>
+                            {noLeidas > 9 ? '9+' : noLeidas}
+                        </Typography>
+                    </View>
+                ) : null}
+            </Pressable>
+            <BadgePill label={`✨ ${puntosMostrados} pts`} tone="amber" />
+        </View>
+    );
+
     return (
         <View style={styles.screen}>
             <FondoTopograficoKayra />
@@ -300,7 +424,7 @@ export const CarrierTodayScreen = () => {
                             </View>
                         }
                         initials={inicial}
-                        rightSlot={<BadgePill label={`✨ ${puntosMostrados} pts`} tone="amber" />}
+                        rightSlot={headerDerecha}
                     />
                 </Pressable>
 
@@ -386,6 +510,44 @@ export const CarrierTodayScreen = () => {
                     </Typography>
                 </View>
             </View>
+
+            <Modal
+                visible={modalNotifVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setModalNotifVisible(false)}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.modalCard}>
+                        <View style={styles.modalHeader}>
+                            <Typography variant="h2" color={colors.nightSlate}>
+                                Notificaciones
+                            </Typography>
+                            <Pressable onPress={() => setModalNotifVisible(false)} hitSlop={8}>
+                                <X size={20} color={colors.nightSlate} />
+                            </Pressable>
+                        </View>
+                        <ScrollView style={styles.modalList}>
+                            {notificaciones.length === 0 ? (
+                                <Typography variant="body" color={colors.mutedText}>
+                                    No tienes notificaciones por ahora.
+                                </Typography>
+                            ) : (
+                                notificaciones.map((n, idx) => (
+                                    <View key={n.id || `notif-${idx}`} style={styles.notifItem}>
+                                        <Typography variant="body" style={styles.notifTitle}>
+                                            {n.title || 'Aviso KAYRA'}
+                                        </Typography>
+                                        <Typography variant="caption" color={colors.mutedText}>
+                                            {n.body || n.detail || ''}
+                                        </Typography>
+                                    </View>
+                                ))
+                            )}
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 };
@@ -423,7 +585,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.surface,
         borderRadius: radii.card,
         paddingHorizontal: spacing.md,
-        paddingVertical: 12,
+        paddingVertical: 11,
         borderWidth: 1,
         borderColor: 'rgba(15, 118, 110, 0.12)',
         shadowColor: '#0F766E',
@@ -431,6 +593,42 @@ const styles = StyleSheet.create({
         shadowRadius: 12,
         shadowOffset: { width: 0, height: 6 },
         elevation: 3,
+    },
+    rightRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    bellButton: {
+        width: 36,
+        height: 36,
+        borderRadius: 999,
+        backgroundColor: 'rgba(15, 118, 110, 0.08)',
+        borderWidth: 1,
+        borderColor: 'rgba(15, 118, 110, 0.16)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+    },
+    bellCornerBadge: {
+        position: 'absolute',
+        top: -3,
+        right: -3,
+        minWidth: 17,
+        height: 17,
+        borderRadius: 999,
+        backgroundColor: COLOR_SIN_VINCULO,
+        borderWidth: 1.5,
+        borderColor: colors.surface,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 3,
+    },
+    bellCornerText: {
+        color: colors.white,
+        fontSize: 9.5,
+        lineHeight: 11,
+        fontWeight: '700',
     },
     statusRow: {
         flexDirection: 'row',
@@ -552,5 +750,35 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         fontSize: 12,
         opacity: 0.9,
+    },
+    modalBackdrop: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.35)',
+        justifyContent: 'center',
+        padding: spacing.md,
+    },
+    modalCard: {
+        backgroundColor: colors.surface,
+        borderRadius: radii.card,
+        padding: spacing.md,
+        maxHeight: '70%',
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 12,
+    },
+    modalList: {
+        maxHeight: 320,
+    },
+    notifItem: {
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(15, 118, 110, 0.12)',
+        gap: 2,
+    },
+    notifTitle: {
+        fontWeight: '700',
     },
 });

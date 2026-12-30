@@ -53,12 +53,35 @@ export const LoginScreen = () => {
     setCargando(true);
     try {
       const sesion = await kayraApi.loginAccountV2(limpio, password);
-      useKayraStore.setState({
+      const nombreSesion =
+          sesion?.first_name ||
+          sesion?.full_name ||
+          sesion?.username ||
+          limpio;
+
+      useKayraStore.setState((state) => ({
         isAuthenticated: true,
         backendOnline: true,
         activeUserId: sesion.kayra_id,
         activeRole: sesion.active_role || 'carrier',
-      });
+        currentUser: {
+          ...(state.currentUser || {}),
+          id: sesion.kayra_id,
+          username: sesion?.username || limpio,
+          first_name: sesion?.first_name || nombreSesion,
+          full_name: sesion?.full_name || nombreSesion,
+        },
+        snapshot: state.snapshot
+            ? {
+              ...state.snapshot,
+              carrier: {
+                ...(state.snapshot.carrier || {}),
+                id: sesion.kayra_id,
+                full_name: nombreSesion,
+              },
+            }
+            : state.snapshot,
+      }));
       router.replace(sesion.active_role === 'caregiver' ? '/(caregiver)' : '/(carrier)');
     } catch (err) {
       setAviso(err?.message || 'Usuario o contraseña incorrectos.');
@@ -92,7 +115,7 @@ export const LoginScreen = () => {
           <TextInput
               value={username}
               onChangeText={(texto) => { setAviso(null); setUsername(texto.toLowerCase().replace(/\s+/g, '')); }}
-              placeholder="Ej. dayana17"
+              placeholder="Ej. sofia24"
               placeholderTextColor={FIGMA.textoSuave}
               autoCapitalize="none"
               autoCorrect={false}

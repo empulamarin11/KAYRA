@@ -79,6 +79,10 @@ export const RegisterFlowScreen = () => {
   }, [usuario]);
 
   const crearCuenta = async () => {
+    if (!puedeEnviar) {
+      setErrorForm('Completa todos los campos y acepta la LOPDP para continuar.');
+      return;
+    }
     setErrorForm(null);
     const errNom = errorNombre(nombre);
     if (errNom) return setErrorForm(errNom);
@@ -120,8 +124,20 @@ export const RegisterFlowScreen = () => {
       setOcupado(false);
     }
   };
+  const formularioCompleto =
+      nombre.trim().length >= 2 &&
+      apellido.trim().length >= 2 &&
+      usuario.trim().length >= 3 &&
+      estadoUsuario !== 'ocupado' &&
+      cedula.trim().length >= 6 &&
+      celular.trim().length >= 7 &&
+      password.length >= 8 &&
+      aceptaLopdp;
 
+  const puedeEnviar = formularioCompleto && !ocupado;
   return (
+
+
       <AuthOnboardingTemplate fondo={<FondoAcceso />} centrado={false}>
         <Pressable
             onPress={() => router.replace('/')}
@@ -252,8 +268,8 @@ export const RegisterFlowScreen = () => {
             conFlecha
             idDegradado="degradadoCrearCuenta"
             cargando={ocupado}
-            deshabilitado={ocupado}
-            onPress={crearCuenta}
+            deshabilitado={!puedeEnviar}
+            onPress={puedeEnviar ? crearCuenta : undefined}
         />
       </AuthOnboardingTemplate>
   );

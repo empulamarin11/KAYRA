@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.persistence.database import Base
@@ -138,13 +138,22 @@ class GamificationProfileModel(Base):
     __tablename__ = "gamification_profiles"
 
     carrier_id: Mapped[str] = mapped_column(String(16), primary_key=True)
-    calm_points: Mapped[int] = mapped_column(Integer, default=260)
-    weekly_goal: Mapped[int] = mapped_column(Integer, default=300)
-    streak_days: Mapped[int] = mapped_column(Integer, default=6)
-    chest_unlocked: Mapped[bool] = mapped_column(Boolean, default=False)
-    chest_opened: Mapped[bool] = mapped_column(Boolean, default=False)
-    badges_json: Mapped[str] = mapped_column(Text, default="[]")
-    breathing_sessions_completed: Mapped[int] = mapped_column(Integer, default=0)
+    user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+        nullable=True,
+    )
+    calm_points: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    weekly_goal: Mapped[int] = mapped_column(Integer, default=300, server_default=text("300"))
+    streak_days: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    chest_unlocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    chest_opened: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    badges_json: Mapped[str] = mapped_column(Text, default="[]", server_default=text("'[]'"))
+    breathing_sessions_completed: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0")
+    )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
@@ -229,3 +238,21 @@ class CareLinkModel(Base):
     share_biometrics_and_kawsay: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
+
+class UserNotificationModel(Base):
+    __tablename__ = "user_notifications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    recipient_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    actor_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    reference_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    title: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
+    is_read: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), index=True
+    )
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)

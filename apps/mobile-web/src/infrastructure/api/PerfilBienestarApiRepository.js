@@ -19,4 +19,10 @@ export class PerfilBienestarApiRepository {
     const siguiente = { ...snapshot, gamification: { ...snapshot.gamification, calm_points: perfil.puntosCalma, streak_days: perfil.racha, chest_unlocked: perfil.cofre.desbloqueado, chest_opened: perfil.cofre.abierto } };
     await offlineStorage.saveSnapshotCache(perfil.portadoraId, siguiente);
   }
+
+  async vincularPuntosActual() {
+    return kayraApi.request('/gamification/me/link-points', {
+      method: 'POST',
+    });
+  }
 }
