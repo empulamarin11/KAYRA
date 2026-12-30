@@ -29,4 +29,13 @@ export class AlertasRikuyPort {
    * @returns {() => void} Función para dejar de escuchar.
    */
   suscribir() { noImplementado('AlertasRikuyPort', 'suscribir'); }
+
+  /**
+   * Avisa en vivo cada vez que la cápsula manda una lectura nueva (posición, pulso o señal),
+   * para que el mapa se actualice al instante sin esperar al siguiente refresco.
+   * @param {string} usuarioId - ID de quien escucha (RKY-… o FAM-…).
+   * @param {(aviso: {portadoraId: string, evento: string}) => void} alLlegar - Recibe cada aviso.
+   * @returns {() => void} Función para dejar de escuchar.
+   */
+  escucharLecturas() { noImplementado('AlertasRikuyPort', 'escucharLecturas'); }
 }
