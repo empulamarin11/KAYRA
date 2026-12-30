@@ -28,7 +28,7 @@ export class VigilarAlertasRikuy {
     }
     if (esPortadora) return null; // La Portadora ya vio el pánico, la zona o la señal en su pulsera.
     if (alerta.tipo === TIPO_ALERTA.PANICO) return { tipo: REACCION.AVISO, tono: 'coral', titulo: `${nombrePortadora} presionó el botón de ayuda`, mensaje: 'Llámala ahora o revisa su última ubicación.' };
-    if (alerta.tipo === TIPO_ALERTA.GEOCERCA) return { tipo: REACCION.AVISO, tono: 'amber', titulo: `${nombrePortadora} entró a un sector de precaución`, mensaje: alerta.zona ? `Zona: ${alerta.zona}.` : 'Revisa su ruta en el mapa.' };
+    if (alerta.tipo === TIPO_ALERTA.GEOCERCA) return { tipo: REACCION.AVISO, tono: 'coral', titulo: `${nombrePortadora} entró a una zona peligrosa`, mensaje: alerta.zona ? `Zona: ${alerta.zona}. Revisa su ruta y contáctala.` : 'Revisa su ruta en el mapa y contáctala.' };
     if (alerta.tipo === TIPO_ALERTA.SIN_SENAL) return { tipo: REACCION.AVISO, tono: 'amber', titulo: `La pulsera de ${nombrePortadora} perdió señal`, mensaje: 'Verás su última ubicación conocida, no una posición en vivo.' };
     if (alerta.tipo === TIPO_ALERTA.SENAL_RESTAURADA) return { tipo: REACCION.AVISO, tono: 'emerald', titulo: 'Señal recuperada', mensaje: `La pulsera de ${nombrePortadora} volvió a conectarse.` };
     return null;
