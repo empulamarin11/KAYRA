@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON,String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.persistence.database import Base
@@ -256,3 +256,28 @@ class UserNotificationModel(Base):
     )
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class VoiceCheckInModel(Base):
+    __tablename__ = "voice_checkins"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    carrier_id: Mapped[str | None] = mapped_column(String(16), index=True, nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+    transcript: Mapped[str] = mapped_column(Text)
+    assistant_reply: Mapped[str] = mapped_column(Text)
+    detected_mood: Mapped[str] = mapped_column(String(48), default="neutral")
+    ui_gesture: Mapped[str] = mapped_column(String(32), default="none")
+    risk_level: Mapped[str] = mapped_column(String(16), default="none", index=True)
+    relapse_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    relapse_detected: Mapped[bool] = mapped_column(Boolean, default=False)
+    caregiver_alert_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    embedding_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )

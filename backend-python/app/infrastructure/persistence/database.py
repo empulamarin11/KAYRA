@@ -62,7 +62,51 @@ class Base(DeclarativeBase):
 
 
 async def init_db() -> None:
+    from sqlalchemy import text
     from app.infrastructure.persistence import models  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if not IS_SQLITE:
+            try:
+                await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+                await conn.execute(text("""
+                                        ALTER TABLE voice_checkins
+                                            ADD COLUMN IF NOT EXISTS embedding vector(1536)
+                                        """))
+                await conn.execute(text("""
+                                        CREATE OR REPLACE FUNCTION match_voice_relapses(
+                        p_user_id text,
+                        p_query_embedding vector(1536),
+                        p_days_lookback int DEFAULT 45,
+                        p_match_count int DEFAULT 5
+                    )
+                    RETURNS TABLE (
+                        id text,
+                        occurred_at timestamptz,
+                        transcript text,
+                        detected_mood text,
+                        risk_level text,
+                        similarity float
+                    )
+                    LANGUAGE sql
+                    STABLE
+                    AS $$
+                                        SELECT
+                                            vc.id,
+                                            vc.occurred_at,
+                                            vc.transcript,
+                                            vc.detected_mood,
+                                            vc.risk_level,
+                                            1 - (vc.embedding <=> p_query_embedding) AS similarity
+                                        FROM voice_checkins vc
+                                        WHERE vc.user_id = p_user_id
+                                          AND vc.embedding IS NOT NULL
+                                          AND vc.occurred_at >= now() - make_interval(days => p_days_lookback)
+                                          AND vc.occurred_at < now() - interval '24 hours'
+                                        ORDER BY vc.embedding <=> p_query_embedding
+                                            LIMIT p_match_count;
+                                        $$;
+                                        """))
+            except Exception:
+                pass
