@@ -1,59 +1,114 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.use_cases.gamification_use_cases import GamificationUseCases
 from app.infrastructure.persistence.database import AsyncSessionLocal
-from app.infrastructure.persistence.models import AuthUserModel, GamificationProfileModel
+from app.infrastructure.persistence.models import (
+    AuthUserModel,
+    GamificationProfileModel,
+    UserNotificationModel,
+)
 from app.interfaces.api.dependencies import get_gamification_uc
 
 router = APIRouter(prefix="/gamification", tags=["Gamification & CalmPoints"])
 
 
-async def _get_async_db():
+class LinkPointsRequest(BaseModel):
+    user_id: str | None = None
+    carrier_id: str | None = None
+    points_delta: int = 20
+    reason: str = "voice_checkin"
+
+
+async def _get_async_db() -> AsyncSession:
     async with AsyncSessionLocal() as session:
         yield session
 
 
 @router.post("/me/link-points")
-async def link_my_points(db: AsyncSession = Depends(_get_async_db)):
-    result = await db.execute(select(AuthUserModel).order_by(AuthUserModel.created_at.asc()))
-    user = result.scalar_one_or_none()
+async def link_my_points(
+        payload: LinkPointsRequest | None = None,
+        authorization: str | None = Header(default=None),
+        db: AsyncSession = Depends(_get_async_db),
+):
+    await db.rollback()
+
+    data = payload or LinkPointsRequest()
+    delta = max(0, int(data.points_delta or 0))
+
+    user_stmt = select(AuthUserModel)
+    if data.user_id:
+        user_stmt = user_stmt.where(AuthUserModel.id == data.user_id)
+    elif data.carrier_id:
+        user_stmt = user_stmt.where(AuthUserModel.kayra_id == data.carrier_id)
+
+    user = (await db.execute(user_stmt)).scalars().first()
     if user is None:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado en users")
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    prof_res = await db.execute(
-        select(GamificationProfileModel).where(GamificationProfileModel.carrier_id == user.kayra_id)
-    )
-    profile = prof_res.scalar_one_or_none()
+    profile = (
+        await db.execute(
+            select(GamificationProfileModel).where(
+                GamificationProfileModel.user_id == user.id
+            )
+        )
+    ).scalars().first()
 
+    if profile is None and user.kayra_id:
+        profile = (
+            await db.execute(
+                select(GamificationProfileModel).where(
+                    GamificationProfileModel.carrier_id == user.kayra_id
+                )
+            )
+        ).scalars().first()
+
+    created = False
     if profile is None:
+        carrier_pk = (data.carrier_id or user.kayra_id or user.id[:16])[:16]
         profile = GamificationProfileModel(
-            carrier_id=user.kayra_id,
+            carrier_id=carrier_pk,
             user_id=user.id,
             calm_points=0,
-            weekly_goal=300,
-            streak_days=0,
-            chest_unlocked=False,
-            chest_opened=False,
-            badges_json="[]",
-            breathing_sessions_completed=0,
             updated_at=datetime.now(timezone.utc),
         )
         db.add(profile)
-    elif hasattr(profile, "user_id") and not profile.user_id:
+        await db.flush()
+        created = True
+    elif profile.user_id is None:
         profile.user_id = user.id
+
+    if delta > 0:
+        profile.calm_points = (profile.calm_points or 0) + delta
+        profile.updated_at = datetime.now(timezone.utc)
+
+    if created:
+        db.add(
+            UserNotificationModel(
+                id=f"NTF-{user.id[:8]}-PTS",
+                recipient_user_id=user.id,
+                actor_user_id=user.id,
+                kind="gamification_linked",
+                reference_id=profile.carrier_id[:36],
+                title="Puntos activados",
+                body="Tu perfil de CalmPoints quedó vinculado a tu cuenta.",
+            )
+        )
 
     await db.commit()
     await db.refresh(profile)
+
     return {
         "user_id": user.id,
         "carrier_id": profile.carrier_id,
-        "full_name": f"{user.first_name} {user.last_name}".strip(),
-        "calm_points": int(profile.calm_points or 0),
+        "calm_points": profile.calm_points or 0,
+        "points": profile.calm_points or 0,
+        "created": created,
     }
 
 
