@@ -62,7 +62,7 @@ export const CarrierRouteScreen = () => {
         </Pressable>
       </View>
 
-      <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={nombrePortadora} />
+      <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={nombrePortadora} onAbrirCapsula={() => router.push('/(carrier)/hardware')} />
 
       {sinSenal ? (
         <View style={styles.aviso} accessibilityRole="alert">
