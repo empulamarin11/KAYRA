@@ -31,6 +31,12 @@ export const alertaDesdeRikuy = (sobre) => {
   });
 };
 
+/** Cualquier evento "rikuy.*" significa que la cápsula cambió (nueva lectura, alerta o señal). */
+export const avisoLecturaDesdeRikuy = (sobre) => {
+  if (typeof sobre?.type !== 'string' || !sobre.type.startsWith('rikuy.')) return null;
+  return Object.freeze({ portadoraId: sobre.payload?.portadora_id ?? sobre.carrier_id ?? null, evento: sobre.type.slice(6) });
+};
+
 // ============================================================ adaptador
 export class RikuyAlertasWebSocket extends AlertasRikuyPort {
   /** @param {{crearCliente?: (alEvento: Function) => {connect: Function, disconnect: Function}}} dependencias */
@@ -44,6 +50,16 @@ export class RikuyAlertasWebSocket extends AlertasRikuyPort {
     const cliente = this.crearCliente((sobre) => {
       const alerta = alertaDesdeRikuy(sobre);
       if (alerta) alRecibir(alerta);
+    });
+    cliente.connect(usuarioId);
+    return () => cliente.disconnect(true);
+  }
+
+  escucharLecturas(usuarioId, alLlegar) {
+    if (!usuarioId) return () => {};
+    const cliente = this.crearCliente((sobre) => {
+      const aviso = avisoLecturaDesdeRikuy(sobre);
+      if (aviso) alLlegar(aviso);
     });
     cliente.connect(usuarioId);
     return () => cliente.disconnect(true);
