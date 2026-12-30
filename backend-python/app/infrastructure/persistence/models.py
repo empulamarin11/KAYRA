@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON,String, Text, text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.persistence.database import Base
@@ -9,6 +9,11 @@ from app.infrastructure.persistence.database import Base
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# =====================================================================
+# MODELOS LEGADOS (primero: sqlite_repositories.py y seed.py)
+# =====================================================================
 
 
 class CarrierModel(Base):
@@ -37,7 +42,7 @@ class CaregiverModel(Base):
 
 
 class LopdpConsentModel(Base):
-    __tablename__ = "lopdp_consents"
+    __tablename__ = "lopdp_consent_legacy"
 
     subject_id: Mapped[str] = mapped_column(String(16), primary_key=True)
     consent_id: Mapped[str] = mapped_column(String(32))
@@ -198,24 +203,6 @@ class TimelineEventModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
 
 
-class AuthUserModel(Base):
-    __tablename__ = "users"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    kayra_id: Mapped[str] = mapped_column(String(16), unique=True, index=True)
-    username: Mapped[str] = mapped_column(String(40), unique=True, index=True)
-    first_name: Mapped[str] = mapped_column(String(80))
-    last_name: Mapped[str] = mapped_column(String(80))
-    national_id: Mapped[str] = mapped_column(String(20))
-    national_id_masked: Mapped[str] = mapped_column(String(20))
-    phone_number: Mapped[str] = mapped_column(String(32))
-    password_hash: Mapped[str] = mapped_column(Text)
-    consent_lopdp: Mapped[bool] = mapped_column(Boolean, default=False)
-    consent_version: Mapped[str] = mapped_column(String(24), default="v1")
-    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-
-
 class LinkInvitationModel(Base):
     __tablename__ = "link_invitations"
 
@@ -258,14 +245,52 @@ class UserNotificationModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
 
 
-class VoiceCheckInModel(Base):
-    __tablename__ = "voice_checkins"
+# =====================================================================
+# MODELOS NUEVOS (después: usuarios + LOPDP aparte + voz/embeddings)
+# =====================================================================
+
+
+class AuthUserModel(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    link_code: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    username: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    first_name: Mapped[str] = mapped_column(String(80))
+    last_name: Mapped[str] = mapped_column(String(80))
+    national_id: Mapped[str] = mapped_column(String(20), default="")
+    national_id_masked: Mapped[str] = mapped_column(String(20), default="")
+    phone_number: Mapped[str] = mapped_column(String(32), default="")
+    password_hash: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class LopdpConsentRecordModel(Base):
+    __tablename__ = "lopdp_consents"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
     )
-    carrier_id: Mapped[str | None] = mapped_column(String(16), index=True, nullable=True)
+    accepted: Mapped[bool] = mapped_column(Boolean, default=False)
+    policy_version: Mapped[str] = mapped_column(String(24), default="v1")
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class VoiceSessionModel(Base):
+    __tablename__ = "voice_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, index=True
     )
@@ -276,8 +301,11 @@ class VoiceCheckInModel(Base):
     risk_level: Mapped[str] = mapped_column(String(16), default="none", index=True)
     relapse_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     relapse_detected: Mapped[bool] = mapped_column(Boolean, default=False)
-    caregiver_alert_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    alert_sent: Mapped[bool] = mapped_column(Boolean, default=False)
     embedding_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, index=True
     )
+
+
+VoiceCheckInModel = VoiceSessionModel
