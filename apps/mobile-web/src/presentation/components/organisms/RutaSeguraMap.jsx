@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
-import { MapPin } from 'lucide-react-native';
+import { ChevronRight, MapPin } from 'lucide-react-native';
 import { NIVEL_RIESGO } from '../../../domain/safety/valueObjects.js';
 import { Typography } from '../atoms/Typography.jsx';
 
@@ -117,9 +117,10 @@ const FondoUrbano = () => (
  * Mapa de Rikuy (Integrante 2) para A2 · Mi ruta segura (vista "portadora") y el mapa familiar de
  * B1 · En Vivo (vista "cuidadora"). Dibuja a escala real las geocercas, la posición que entrega
  * ConsultarRutaSegura y el recorrido en vivo recibido. Es vectorial: sin API keys, igual en web y móvil.
- * @param {{ruta: object, recorrido?: Array<object>, nombrePortadora?: string, vista?: 'portadora'|'cuidadora'}} props
+ * onAbrirCapsula (opcional): muestra el botón "Mi pulsera ›" en la esquina, que lleva a 08 · Cápsula.
+ * @param {{ruta: object, recorrido?: Array<object>, nombrePortadora?: string, vista?: 'portadora'|'cuidadora', onAbrirCapsula?: () => void}} props
  */
-export const RutaSeguraMap = ({ ruta, recorrido = [], nombrePortadora = 'Camila', vista = 'portadora' }) => {
+export const RutaSeguraMap = ({ ruta, recorrido = [], nombrePortadora = 'Camila', vista = 'portadora', onAbrirCapsula }) => {
   const esCuidadora = vista === 'cuidadora';
   const [ahora, setAhora] = useState(() => Date.now());
   useEffect(() => {
@@ -221,11 +222,19 @@ export const RutaSeguraMap = ({ ruta, recorrido = [], nombrePortadora = 'Camila'
           </View>
         ) : (
           <>
-            <View style={styles.pildoraLugar}>
-              <MapPin size={15} color={FIGMA.texto} />
-              <Typography variant="bodyBold" color={FIGMA.texto} style={styles.textoLugar} numberOfLines={1}>
-                {posicion?.etiqueta || 'Ubicación de la pulsera'}
-              </Typography>
+            <View style={styles.filaEncabezado}>
+              <View style={[styles.pildoraLugar, styles.encoger]}>
+                <MapPin size={15} color={FIGMA.texto} />
+                <Typography variant="bodyBold" color={FIGMA.texto} style={styles.textoLugar} numberOfLines={1}>
+                  {posicion?.etiqueta || 'Ubicación de la pulsera'}
+                </Typography>
+              </View>
+              {onAbrirCapsula ? (
+                <Pressable onPress={onAbrirCapsula} accessibilityRole="button" accessibilityLabel="Ver mi pulsera" style={({ pressed }) => [styles.botonPulsera, pressed && { opacity: 0.85 }]}>
+                  <Typography variant="bodyBold" color={FIGMA.textoRuta} style={styles.textoLugar}>Mi pulsera</Typography>
+                  <ChevronRight size={16} color={FIGMA.textoRuta} />
+                </Pressable>
+              ) : null}
             </View>
             <Typography variant="micro" color={sinSenal ? '#92400E' : FIGMA.texto} style={styles.detalle}>{detalle}</Typography>
           </>
@@ -272,6 +281,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   puntoEstado: { width: 10, height: 10, borderRadius: 5 },
+  filaEncabezado: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  encoger: { flexShrink: 1 },
+  botonPulsera: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 33, paddingLeft: 12, paddingRight: 8, borderRadius: 999, backgroundColor: '#FFFFFF' },
   textoLugar: { fontSize: 13, lineHeight: 17, flexShrink: 1 },
   detalle: { marginLeft: 2, fontSize: 11, lineHeight: 17, fontWeight: '600' },
   pildoraPortadora: {
