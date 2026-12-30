@@ -19,10 +19,11 @@ export const crearComposicionSafety = (dependencias = {}) => {
     obtenerSnapshotRespaldo: () => useKayraStore.getState().snapshot,
     ...dependencias,
   });
+  const alertas = dependencias.alertas ?? new RikuyAlertasWebSocket();
   return Object.freeze({
-    consultarRutaSegura: new ConsultarRutaSegura({ repositorioRikuy }),
+    consultarRutaSegura: new ConsultarRutaSegura({ repositorioRikuy, lecturasEnVivo: alertas }),
     simularEventoCapsula: new SimularEventoCapsula({ repositorioRikuy }),
-    vigilarAlertasRikuy: new VigilarAlertasRikuy({ alertas: dependencias.alertas ?? new RikuyAlertasWebSocket() }),
+    vigilarAlertasRikuy: new VigilarAlertasRikuy({ alertas }),
   });
 };
 
