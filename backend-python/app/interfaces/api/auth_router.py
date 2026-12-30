@@ -23,7 +23,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.persistence.database import AsyncSessionLocal
-from app.infrastructure.persistence.models import AuthUserModel, CareLinkModel
+from app.infrastructure.persistence.models import (
+    AuthUserModel,
+    CareLinkModel,
+    LopdpConsentRecordModel,
+)
 from app.interfaces.api.schemas import UserLoginV2Request, UserRegisterV2Request
 
 
@@ -210,11 +214,11 @@ async def register_account_v2(body: UserRegisterV2Request):
             )
 
         user_id = str(uuid.uuid4())
-        kayra_id = f"KRY-{secrets.randbelow(9000) + 1000}"
+        link_code = f"KRY-{secrets.randbelow(9000) + 1000}"
         now = datetime.now(timezone.utc)
         user = AuthUserModel(
             id=user_id,
-            kayra_id=kayra_id,
+            link_code=link_code,
             username=clean_username,
             first_name=body.first_name.strip(),
             last_name=body.last_name.strip(),
@@ -222,22 +226,28 @@ async def register_account_v2(body: UserRegisterV2Request):
             national_id_masked=_mask_national_id(body.national_id),
             phone_number=body.phone_number.strip(),
             password_hash=_hash_password(body.password),
-            consent_lopdp=True,
-            consent_version=body.consent_version,
-            consent_at=now,
             created_at=now,
         )
         session.add(user)
+        consent = LopdpConsentRecordModel(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            accepted=True,
+            policy_version=body.consent_version or "v1",
+            accepted_at=now,
+            updated_at=now,
+        )
+        session.add(consent)
         await session.commit()
 
         return {
             "id": user.id,
-            "kayra_id": user.kayra_id,
+            "link_code": user.link_code,
             "username": user.username,
             "full_name": f"{user.first_name} {user.last_name}".strip(),
             "national_id_masked": user.national_id_masked,
             "phone_number": user.phone_number,
-            "consent_lopdp": user.consent_lopdp,
+            "consent_lopdp": True,
         }
 
 
@@ -262,7 +272,7 @@ async def login_account_v2(body: UserLoginV2Request):
 
         return {
             "id": user.id,
-            "kayra_id": user.kayra_id,
+            "link_code": user.link_code,
             "username": user.username,
             "full_name": f"{user.first_name} {user.last_name}".strip(),
             "national_id_masked": user.national_id_masked,
