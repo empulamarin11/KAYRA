@@ -17,6 +17,15 @@ export const NIVEL_RIESGO = Object.freeze({
   PELIGROSA: 'peligrosa',
 });
 
+/** Alertas de la cápsula que la app atiende en vivo. */
+export const TIPO_ALERTA = Object.freeze({
+  CAIDA: 'caida',
+  PANICO: 'panico',
+  GEOCERCA: 'geocerca',
+  SIN_SENAL: 'sin_senal',
+  SENAL_RESTAURADA: 'senal_restaurada',
+});
+
 export const ESTADO_CONTINUIDAD = Object.freeze({
   SIN_LATIDOS: 'sin_latidos',
   EN_LINEA: 'en_linea',
