@@ -1,60 +1,39 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Gift } from 'lucide-react-native';
-import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
-import { BadgePill } from '../atoms/BadgePill.jsx';
-import { Button } from '../atoms/Button.jsx';
-import { CardSurface } from '../atoms/CardSurface.jsx';
-import { IconWrapper } from '../atoms/IconWrapper.jsx';
-import { ProgressBar } from '../atoms/ProgressBar.jsx';
-import { Typography } from '../atoms/Typography.jsx';
-export const WeeklyRewardChest = ({ points, goal, unlocked, opened, onOpenChest, }) => {
-    const remaining = Math.max(0, goal - points);
-    return (<CardSurface tone={unlocked ? 'amber' : 'surface'} radius="feature" padding={spacing.lg} style={styles.card}>
-      <View style={styles.row}>
-        <IconWrapper bg={unlocked ? '#FDE68A' : '#F1F5F9'} size={48}>
-          <Gift size={24} color={unlocked ? '#B45309' : colors.mutedText}/>
-        </IconWrapper>
-        <View style={styles.info}>
-          <View style={styles.titleRow}>
-            <Typography variant="h2" color={colors.nightSlate}>
-              {opened ? '🎉 Cofre Semanal Abierto' : 'Cofre Semanal de Bienestar'}
-            </Typography>
-            <BadgePill label={`${points} / ${goal} pts`} tone={unlocked ? 'emerald' : 'amber'} mono/>
-          </View>
-          <Typography variant="caption" color={colors.mutedText}>
-            {opened
-            ? '¡Meta cumplida! Recompensa familiar activada sin penalizaciones.'
-            : unlocked
-                ? '¡Alcanzaste los 300 puntos! Toca para abrir tu cofre semanal.'
-                : `Te faltan ${remaining} pts. Haz un check-in (+20) o respira 4s/6s (+40).`}
-          </Typography>
-        </View>
-      </View>
+import { Pressable, StyleSheet, View } from 'react-native';
+import { ESTADO_COFRE } from '../../../domain/wellness/experienciaKawsay.js';
+import { IconoCofre } from '../atoms/IconosKawsay.jsx';
+import { TituloKawsay } from '../atoms/TituloKawsay.jsx';
+import { TextoFigma } from '../molecules/AccesoUI.jsx';
 
-      <ProgressBar current={points} goal={goal} fillColor={unlocked ? colors.vitalEmerald : colors.warmAmber} height={12}/>
-
-      {unlocked && !opened ? (<Button label="🎉 Abrir Cofre Semanal" variant="amber" onPress={onOpenChest}/>) : null}
-    </CardSurface>);
+/** Cofre semanal: cerrado hasta la meta, listo para abrir al tocarlo y abierto. */
+export const WeeklyRewardChest = ({ estado, goal, onOpenChest }) => {
+    const cerrado = estado === ESTADO_COFRE.CERRADO;
+    const listo = estado === ESTADO_COFRE.LISTO;
+    const detalle = cerrado ? `Se abre con ${goal} pts` : listo ? '¡Listo! Toca para abrirlo' : '¡Cofre abierto!';
+    const color = cerrado ? '#163C36' : '#663C0B';
+    return (
+        <Pressable
+            onPress={onOpenChest}
+            disabled={!listo}
+            accessibilityRole={listo ? 'button' : undefined}
+            accessibilityLabel={`Cofre semanal. ${detalle}`}
+            style={({ pressed }) => [styles.tarjeta, !cerrado && styles.ambar, listo && styles.listo, pressed && styles.presionado]}
+        >
+            <View style={styles.cofre}><IconoCofre /></View>
+            <View style={styles.textos}>
+                <TituloKawsay color={color} style={styles.titulo}>Cofre semanal</TituloKawsay>
+                <TextoFigma talla={15} alto={20} fuerte={listo} color={cerrado ? '#405C53' : color}>{detalle}</TextoFigma>
+            </View>
+        </Pressable>
+    );
 };
+
 const styles = StyleSheet.create({
-    card: {
-        gap: spacing.md,
-    },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-    },
-    info: {
-        flex: 1,
-        gap: 4,
-    },
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.sm,
-        flexWrap: 'wrap',
-    },
+    tarjeta: { height: 106, flexDirection: 'row', gap: 29, paddingLeft: 17, paddingTop: 20, borderRadius: 24, borderWidth: 1, borderColor: 'transparent', backgroundColor: '#EDF5EE' },
+    ambar: { backgroundColor: '#FFF1D7' },
+    listo: { borderColor: '#F59E0B' },
+    presionado: { opacity: 0.85 },
+    cofre: { marginTop: 5 },
+    textos: { flex: 1, gap: 9 },
+    titulo: { fontSize: 18.5, lineHeight: 23 },
 });
