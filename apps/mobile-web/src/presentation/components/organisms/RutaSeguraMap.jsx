@@ -206,7 +206,9 @@ export const RutaSeguraMap = ({ ruta, recorrido = [], nombrePortadora = 'Camila'
     ? 'Buscando ubicación…'
     : sinSenal
       ? 'Sin señal · última ubicación conocida'
-      : ruta.enVivo ? 'En vivo · ubicación de la pulsera' : 'Punto de prueba';
+      : ruta.enVivo
+        ? (posicion.origen === 'telefono' ? 'En vivo · GPS del celular' : 'En vivo · ubicación de la pulsera')
+        : 'Punto de prueba';
   const estadoCuidadora = !ruta
     ? { texto: 'Conectando…', color: FIGMA.ambar }
     : sinSenal
