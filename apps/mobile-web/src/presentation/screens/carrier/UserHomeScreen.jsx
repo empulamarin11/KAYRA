@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
-import { Audio } from 'expo-av';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { Bell, ChevronRight, Mic, Square, X } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
@@ -182,6 +182,8 @@ export const UserHomeScreen = () => {
     const snapshot = useKayraStore((s) => s.snapshot);
     const submitEmotionCheckIn = useKayraStore((s) => s.submitEmotionCheckIn);
 
+    const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+
     const [escuchando, setEscuchando] = useState(false);
     const [faseVoz, setFaseVoz] = useState('idle'); // 'idle' | 'recording' | 'processing' | 'speaking'
     const [gestoVisual, setGestoVisual] = useState(null); // 'big_hug' | 'kiss_care' | 'calm_wave' | null
@@ -192,7 +194,8 @@ export const UserHomeScreen = () => {
     const [puntosMostrados, setPuntosMostrados] = useState(puntosReales);
     const [monedasActivas, setMonedasActivas] = useState([]);
     const conteoTimerRef = useRef(null);
-    const recordingRef = useRef(null);
+    const recorderRef = useRef(audioRecorder);
+    recorderRef.current = audioRecorder;
     const bienestarRepoRef = useRef(new PerfilBienestarApiRepository());
 
     const [notificaciones, setNotificaciones] = useState([]);
@@ -283,9 +286,9 @@ export const UserHomeScreen = () => {
                 clearInterval(conteoTimerRef.current);
             }
             Speech.stop?.();
-            if (recordingRef.current) {
-                recordingRef.current.stopAndUnloadAsync().catch(() => {});
-                recordingRef.current = null;
+            const rec = recorderRef.current;
+            if (rec?.isRecording) {
+                rec.stop().catch(() => {});
             }
         };
     }, []);
@@ -391,22 +394,20 @@ export const UserHomeScreen = () => {
 
         if (faseVoz === 'processing') return;
 
-        // Inicia la grabación real de voz
+        // Inicia la grabación real de voz con expo-audio
         if (!escuchando) {
             try {
-                const perm = await Audio.requestPermissionsAsync();
+                const perm = await AudioModule.requestRecordingPermissionsAsync();
                 if (!perm.granted) {
                     setErrorMic('Permite el acceso al micrófono para poder escucharte.');
                     return;
                 }
-                await Audio.setAudioModeAsync({
-                    allowsRecordingIOS: true,
-                    playsInSilentModeIOS: true,
+                await setAudioModeAsync({
+                    allowsRecording: true,
+                    playsInSilentMode: true,
                 });
-                const { recording } = await Audio.Recording.createAsync(
-                    Audio.RecordingOptionsPresets.HIGH_QUALITY
-                );
-                recordingRef.current = recording;
+                await audioRecorder.prepareToRecordAsync();
+                audioRecorder.record();
                 setEscuchando(true);
                 setFaseVoz('recording');
             } catch {
@@ -422,15 +423,14 @@ export const UserHomeScreen = () => {
         setFaseVoz('processing');
 
         try {
-            const rec = recordingRef.current;
-            recordingRef.current = null;
-            if (!rec) throw new Error('Sin grabación activa');
-
-            await rec.stopAndUnloadAsync();
-            const uri = rec.getURI();
+            await audioRecorder.stop();
+            const uri = audioRecorder.uri;
             if (!uri) throw new Error('No se pudo obtener el audio');
 
-            await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+            await setAudioModeAsync({
+                allowsRecording: false,
+                playsInSilentMode: true,
+            });
 
             const baseUrl = (
                 process.env.EXPO_PUBLIC_API_URL || API_BASE_DEFAULT

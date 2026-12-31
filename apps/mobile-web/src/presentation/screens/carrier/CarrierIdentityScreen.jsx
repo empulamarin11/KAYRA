@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import QRCode from 'react-native-qrcode-svg';
 import {
     ActivityIndicator,
     Modal,
@@ -434,7 +435,16 @@ export const CarrierIdentityScreen = ({
                             {`KAYRA-LINK:${linkCode}`}
                         </Typography>
                         <View style={styles.qrPlaceholder}>
-                            <QrCode size={120} color={colors.nightSlate} />
+                            {linkCode ? (
+                                <QRCode
+                                    value={`KAYRA-LINK:${linkCode}`}
+                                    size={180}
+                                    color={colors.nightSlate}
+                                    backgroundColor={colors.white}
+                                />
+                            ) : (
+                                <QrCode size={120} color={colors.nightSlate} />
+                            )}
                             <Typography variant="caption" color={colors.mutedText}>
                                 Muestra este código a quien te cuidará
                             </Typography>
