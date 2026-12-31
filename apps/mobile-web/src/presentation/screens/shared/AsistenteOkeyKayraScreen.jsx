@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ChevronLeft, Heart, Mic, Volume2 } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { crearEnvioGesto, ESTADO_ENVIO_GESTO } from '../../../domain/communication/gestosHapticos.js';
 import { Button } from '../../components/atoms/Button.jsx';
@@ -40,23 +40,55 @@ const CONFIRM_WAVE_HEIGHTS = [7.6, 14.4, 23.7, 16.9, 8.5];
  */
 export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
   const router = useRouter();
+  const searchParams = useLocalSearchParams();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [pulse] = useState(() => new Animated.Value(0));
   const [gesturePulse] = useState(() => new Animated.Value(0));
   const isCaregiver = role === 'Cuidadora';
   const homeRoute = isCaregiver ? '/(caregiver)' : '/(carrier)';
+  const returnRoute = isCaregiver ? '/(caregiver)/assistant' : '/(carrier)/assistant';
+  const completedAction =
+    typeof searchParams?.completed === 'string' && searchParams.completed.trim()
+      ? searchParams.completed.trim()
+      : null;
+
+  const consumeCompletedParam = useCallback(() => {
+    try {
+      router.setParams?.({ completed: '' });
+    } catch {
+      // Mantiene compatibilidad si el contenedor de prueba no implementa setParams.
+    }
+  }, [router]);
 
   const navigateFromVoice = useCallback(
-    (destination) => {
-      if (destination === 'home') router.replace(homeRoute);
-      else if (destination === 'route') router.replace('/(carrier)/route');
-      else if (destination === 'kawsay') router.replace('/(carrier)/kawsay');
-      else if (destination === 'requests') router.replace('/(caregiver)/requests');
+    (destination, extraParams = {}) => {
+      if (destination === 'home') {
+        router.replace(homeRoute);
+      } else if (destination === 'route') {
+        router.replace({
+          pathname: '/(carrier)/route',
+          params: { from: 'assistant', returnTo: returnRoute, ...extraParams },
+        });
+      } else if (destination === 'kawsay') {
+        router.replace({
+          pathname: '/(carrier)/kawsay',
+          params: { from: 'assistant', returnTo: '/(carrier)/assistant', ...extraParams },
+        });
+      } else if (destination === 'requests') {
+        router.replace({
+          pathname: '/(caregiver)/requests',
+          params: { from: 'assistant', returnTo: returnRoute, ...extraParams },
+        });
+      }
     },
-    [homeRoute, router],
+    [homeRoute, returnRoute, router],
   );
 
-  const experience = useAssistantExperience(role, { onNavigate: navigateFromVoice });
+  const experience = useAssistantExperience(role, {
+    onNavigate: navigateFromVoice,
+    completedAction,
+    onConsumeCompleted: consumeCompletedParam,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -254,6 +286,29 @@ export const AsistenteOkeyKayraScreen = ({ role = 'Portadora' }) => {
   return (
     <ScrollView contentContainerStyle={styles.screen} showsVerticalScrollIndicator={false}>
       <Header role={experience.activeRole} onClose={returnToRoleHome} />
+
+      {experience.contextualReply ? (
+        <View style={styles.contextualCard} accessibilityLiveRegion="polite">
+          <View style={styles.contextualHeader}>
+            <Volume2 size={16} color="#115E59" strokeWidth={2.2} />
+            <Typography variant="bodyBold" color="#115E59" style={styles.voiceBannerText}>
+              {experience.contextualReply.mensaje}
+            </Typography>
+          </View>
+          {experience.contextualReply.sugerenciaAccion ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={experience.contextualReply.sugerenciaAccion.etiqueta}
+              onPress={() => experience.runSuggestedAction()}
+              style={({ pressed }) => [styles.contextualActionPill, pressed && styles.pressed]}
+            >
+              <Typography variant="captionBold" color={colors.white}>
+                {experience.contextualReply.sugerenciaAccion.etiqueta}
+              </Typography>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.hero}>
         <Pressable
@@ -511,6 +566,29 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     lineHeight: 18,
+  },
+  contextualCard: {
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    borderRadius: radii.card,
+    backgroundColor: '#DDF3EB',
+    borderWidth: 1,
+    borderColor: '#B6DDD0',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  contextualHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  contextualActionPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryTeal,
   },
   gestureAnimatedWrap: {
     marginTop: spacing.xs,
