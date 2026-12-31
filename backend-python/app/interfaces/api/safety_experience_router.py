@@ -72,6 +72,16 @@ async def resolver_portadora(identificador: str) -> str:
         return identificador
 
 
+async def codigo_de_cuenta(portadora_id: str) -> Optional[str]:
+    """Código KRY-XXXX de la cuenta. La pulsera se conecta con ese código (es el que ve en Mi ID)."""
+    try:
+        async with AsyncSessionLocal() as sesion:
+            resultado = await sesion.execute(select(AuthUserModel.link_code).where(AuthUserModel.id == portadora_id))
+            return resultado.scalar_one_or_none()
+    except Exception:  # cuenta demo o sin tabla de cuentas: la pulsera usa el mismo id
+        return None
+
+
 async def cuidadoras_vinculadas(portadora_id: str) -> list[str]:
     """Cuidadoras vinculadas a la Portadora: vínculos de las cuentas nuevas (care_links ACTIVE)
     y el vínculo de la demo (carriers.paired_caregiver_id). Sin vínculo, lista vacía."""
@@ -98,15 +108,22 @@ async def cuidadoras_vinculadas(portadora_id: str) -> list[str]:
 class PublicadorWebSocketSafety(PublicadorEventosSafetyPort):
     """Entrega cada evento a la Portadora y a todas sus Cuidadoras vinculadas (Mamá Elena)."""
 
-    def __init__(self, buscar_cuidadoras: BuscarCuidadoras = cuidadoras_vinculadas) -> None:
+    def __init__(
+        self,
+        buscar_cuidadoras: BuscarCuidadoras = cuidadoras_vinculadas,
+        buscar_codigo: Callable[[str], Awaitable[Optional[str]]] = codigo_de_cuenta,
+    ) -> None:
         self._buscar_cuidadoras = buscar_cuidadoras
+        self._buscar_codigo = buscar_codigo
 
     async def publicar(self, eventos: Sequence[EventoSafety]) -> None:
         cuidadoras: dict[str, list[str]] = {}
+        codigos: dict[str, Optional[str]] = {}
         for evento in eventos:
             try:
                 if evento.portadora_id not in cuidadoras:
                     cuidadoras[evento.portadora_id] = await self._buscar_cuidadoras(evento.portadora_id)
+                    codigos[evento.portadora_id] = await self._buscar_codigo(evento.portadora_id)
                 destinos = cuidadoras[evento.portadora_id]
                 tipo = f"rikuy.{evento.tipo}"
                 carga = {"version": evento.version, **evento.carga()}
@@ -116,11 +133,16 @@ class PublicadorWebSocketSafety(PublicadorEventosSafetyPort):
                     event_type=tipo,
                     payload=carga,
                 )
-                for otra in destinos[1:]:  # más de una cuidadora: cada una recibe el mismo sobre
-                    await ws_manager.send_to_id(otra, {
+                # Más de una cuidadora, y la pulsera conectada con el código KRY-XXXX: mismo sobre.
+                otros = list(destinos[1:])
+                codigo = codigos[evento.portadora_id]
+                if codigo and codigo != evento.portadora_id:
+                    otros.append(codigo)
+                for otro in otros:
+                    await ws_manager.send_to_id(otro, {
                         "type": tipo,
                         "carrier_id": evento.portadora_id,
-                        "caregiver_id": otra,
+                        "caregiver_id": otro,
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                         "payload": carga,
                     })
@@ -277,7 +299,7 @@ async def enviar_gesto(
     """202 Accepted: el gesto queda SOLICITADO; sólo el acuse de la cápsula lo marca ENTREGADO."""
     try:
         envio = await _componer(EnviarGestoAfectivo, sesion, publicador).ejecutar(
-            a_gesto_dominio(dto), dto.remitente_id, dto.capsula_id
+            a_gesto_dominio(dto), dto.remitente_id, await resolver_portadora(dto.capsula_id)
         )
     except CapsulaNoEncontrada as error:
         raise HTTPException(status_code=404, detail="La cápsula aún no se ha conectado.") from error
