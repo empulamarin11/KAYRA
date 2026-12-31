@@ -19,7 +19,8 @@ export const CaregiverLiveScreen = () => {
     const sendAffectionTouch = useKayraStore((s) => s.sendAffectionTouch);
     const [touchSentPulse, setTouchSentPulse] = useState(false);
     // Mapa familiar (Integrante 2): ubicación de la pulsera en tiempo real vía Rikuy.
-    const { ruta, recorrido } = useRutaSegura();
+    // Nombre e id de la Portadora vinculada (cuentas nuevas) o de la demo.
+    const { ruta, recorrido, portadoraId, nombrePortadora } = useRutaSegura();
     const handleTouch = async () => {
         setTouchSentPulse(true);
         await sendAffectionTouch();
@@ -27,13 +28,13 @@ export const CaregiverLiveScreen = () => {
     };
     return (<View style={styles.root}>
       <CardSurface radius="feature" padding={spacing.lg} style={styles.heroCard}>
-        <HeaderGreeting name={snapshot.caregiver.full_name} subtitle={`Acompañando en tiempo real a ${snapshot.carrier.full_name}`} initials="ME" rightSlot={<IdSyncBadge uniqueId={snapshot.caregiver.unique_id} pairedName={`${snapshot.carrier.full_name} (${snapshot.carrier.unique_id})`} isOnline={snapshot.watchdog.status === 'online'}/>}/>
+        <HeaderGreeting name={snapshot.caregiver.full_name} subtitle={`Acompañando en tiempo real a ${nombrePortadora}`} initials="ME" rightSlot={<IdSyncBadge uniqueId={snapshot.caregiver.unique_id} pairedName={`${nombrePortadora} (${portadoraId ?? ''})`} isOnline={snapshot.watchdog.status === 'online'}/>}/>
       </CardSurface>
 
 
       <View style={[styles.columns, isWide && styles.columnsWide]}>
         <View style={[styles.col, isWide && { flex: 1.25 }]}>
-          <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={snapshot.carrier.full_name.split(' ')[0]} vista="cuidadora"/>
+          <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={nombrePortadora.split(' ')[0]} vista="cuidadora"/>
         </View>
 
         <View style={[styles.col, isWide && { flex: 0.9 }]}>
@@ -45,7 +46,7 @@ export const CaregiverLiveScreen = () => {
               <BadgePill label={snapshot.latest_emotion} tone={snapshot.latest_emotion === 'Quiero hablar' ? 'coral' : 'emerald'}/>
             </View>
             <Typography variant="body" color={colors.mutedText}>
-              {snapshot.carrier.full_name} eligió &quot;{snapshot.latest_emotion}&quot; en su último check-in KAWSAY.
+              {nombrePortadora} eligió &quot;{snapshot.latest_emotion}&quot; en su último check-in KAWSAY.
             </Typography>
 
           </CardSurface>
@@ -55,7 +56,7 @@ export const CaregiverLiveScreen = () => {
               💚 Toque de Cariño Háptico
             </Typography>
             <Typography variant="caption" color={colors.mutedText}>
-                  Envía un aviso de cariño a {snapshot.carrier.full_name}.
+                  Envía un aviso de cariño a {nombrePortadora}.
             </Typography>
             <Button label={touchSentPulse
             ? '💚 Toque enviado · Pulsera vibrando...'
