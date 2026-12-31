@@ -23,10 +23,8 @@ import {
     Users,
 } from 'lucide-react-native';
 import { kayraUseCases } from '../../../application/kayraUseCases.js';
-import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { Button } from '../../components/atoms/Button.jsx';
-import { CardSurface } from '../../components/atoms/CardSurface.jsx';
+import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { Typography } from '../../components/atoms/Typography.jsx';
 
 let CameraView = null;
@@ -69,6 +67,58 @@ function extractLinkCodeFromQr(rawValue) {
         return trimmed.slice(prefix.length).trim().toUpperCase();
     }
     return upper;
+}
+
+function CardSurface({ children, style }) {
+    return (
+        <View
+            style={[
+                {
+                    borderRadius: radii.card || 16,
+                    padding: spacing.lg,
+                    backgroundColor: colors.white || '#FFFFFF',
+                },
+                style,
+            ]}
+        >
+            {children}
+        </View>
+    );
+}
+
+function ActionButton({ label, onPress, icon, variant = 'primary', disabled = false, style }) {
+    const isPrimary = variant === 'primary';
+    return (
+        <Pressable
+            onPress={onPress}
+            disabled={disabled}
+            style={({ pressed }) => [
+                {
+                    minHeight: 46,
+                    borderRadius: 14,
+                    paddingHorizontal: spacing.md,
+                    paddingVertical: spacing.sm,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    backgroundColor: isPrimary ? colors.primaryTeal : 'transparent',
+                    borderWidth: isPrimary ? 0 : 1,
+                    borderColor: isPrimary ? 'transparent' : (colors.primaryTeal || '#0F766E'),
+                    opacity: disabled ? 0.55 : pressed ? 0.88 : 1,
+                },
+                style,
+            ]}
+        >
+            {icon}
+            <Typography
+                variant="bodyBold"
+                color={isPrimary ? (colors.white || '#FFFFFF') : (colors.primaryTeal || '#0F766E')}
+            >
+                {label}
+            </Typography>
+        </Pressable>
+    );
 }
 
 export const CarrierIdentityScreen = ({
@@ -361,7 +411,7 @@ export const CarrierIdentityScreen = ({
             )}
 
             {/* Tarjeta principal de código + acciones */}
-            <CardSurface radius="card" padding={spacing.lg} style={styles.card}>
+            <CardSurface style={styles.card}>
                 <View style={styles.codeTopRow}>
                     <View style={styles.codeBlock}>
                         <Typography variant="caption" color={colors.mutedText}>
@@ -385,7 +435,7 @@ export const CarrierIdentityScreen = ({
                     </Pressable>
                 </View>
 
-                <Button
+                <ActionButton
                     label="Vincular con alguien"
                     variant="primary"
                     icon={<UserPlus size={18} color={colors.white} />}
@@ -395,7 +445,7 @@ export const CarrierIdentityScreen = ({
                     }}
                 />
 
-                <Button
+                <ActionButton
                     label={`Ver con quién estás vinculado (${links.length})`}
                     variant="outline"
                     icon={<Users size={18} color={colors.primaryTeal} />}
@@ -427,7 +477,7 @@ export const CarrierIdentityScreen = ({
                 onRequestClose={() => setShowQrModal(false)}
             >
                 <View style={styles.modalBackdrop}>
-                    <CardSurface radius="card" padding={spacing.lg} style={styles.modalCard}>
+                    <CardSurface style={styles.modalCard}>
                         <Typography variant="h2" color={colors.nightSlate}>
                             Tu QR de vinculación
                         </Typography>
@@ -449,7 +499,7 @@ export const CarrierIdentityScreen = ({
                                 Muestra este código a quien te cuidará
                             </Typography>
                         </View>
-                        <Button label="Cerrar" variant="outline" onPress={() => setShowQrModal(false)} />
+                        <ActionButton label="Cerrar" variant="outline" onPress={() => setShowQrModal(false)} />
                     </CardSurface>
                 </View>
             </Modal>
@@ -465,12 +515,12 @@ export const CarrierIdentityScreen = ({
                 }}
             >
                 <View style={styles.modalBackdrop}>
-                    <CardSurface radius="card" padding={spacing.lg} style={styles.modalCard}>
+                    <CardSurface style={styles.modalCard}>
                         <Typography variant="h2" color={colors.nightSlate}>
                             Vincular con alguien
                         </Typography>
 
-                        <Button
+                        <ActionButton
                             label={scannerOpen ? 'Cerrar cámara QR' : 'Escanear QR'}
                             variant="outline"
                             icon={<Camera size={18} color={colors.primaryTeal} />}
@@ -496,13 +546,13 @@ export const CarrierIdentityScreen = ({
                             style={styles.input}
                         />
 
-                        <Button
+                        <ActionButton
                             label={submittingLink ? 'Vinculando...' : 'Vincular ahora'}
                             variant="primary"
                             disabled={submittingLink || !targetCode.trim()}
                             onPress={handleDirectConnect}
                         />
-                        <Button
+                        <ActionButton
                             label="Cancelar"
                             variant="outline"
                             onPress={() => {
@@ -522,7 +572,7 @@ export const CarrierIdentityScreen = ({
                 onRequestClose={() => setShowLinksModal(false)}
             >
                 <View style={styles.modalBackdrop}>
-                    <CardSurface radius="card" padding={spacing.lg} style={styles.modalCard}>
+                    <CardSurface style={styles.modalCard}>
                         <Typography variant="h2" color={colors.nightSlate}>
                             Vínculos activos
                         </Typography>
@@ -543,7 +593,7 @@ export const CarrierIdentityScreen = ({
                                 </View>
                             ))
                         )}
-                        <Button label="Cerrar" variant="outline" onPress={() => setShowLinksModal(false)} />
+                        <ActionButton label="Cerrar" variant="outline" onPress={() => setShowLinksModal(false)} />
                     </CardSurface>
                 </View>
             </Modal>
@@ -556,7 +606,7 @@ export const CarrierIdentityScreen = ({
                 onRequestClose={() => setShowEditProfileModal(false)}
             >
                 <View style={styles.modalBackdrop}>
-                    <CardSurface radius="card" padding={spacing.lg} style={styles.modalCard}>
+                    <CardSurface style={styles.modalCard}>
                         <Typography variant="h2" color={colors.nightSlate}>
                             Editar perfil
                         </Typography>
@@ -572,13 +622,13 @@ export const CarrierIdentityScreen = ({
                             placeholder="Apellidos"
                             style={styles.input}
                         />
-                        <Button
+                        <ActionButton
                             label={savingProfile ? 'Guardando...' : 'Guardar cambios'}
                             variant="primary"
                             disabled={savingProfile}
                             onPress={handleSaveProfile}
                         />
-                        <Button
+                        <ActionButton
                             label="Cancelar"
                             variant="outline"
                             onPress={() => setShowEditProfileModal(false)}

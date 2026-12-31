@@ -19,4 +19,29 @@ export class RikuyRepositoryPort {
    * @returns {Promise<{enviado: boolean, lecturaId: string}>} enviado=false si Rikuy no está disponible.
    */
   async registrarLectura() { noImplementado('RikuyRepositoryPort', 'registrarLectura'); }
+
+  /**
+   * La Portadora confirmó "Estoy bien": cierra en Rikuy su alerta de caída abierta.
+   * @returns {Promise<{cancelada: boolean, alertaId: string|null}>} cancelada=false si no había alerta o no hay conexión.
+   */
+  async cancelarCaida() { noImplementado('RikuyRepositoryPort', 'cancelarCaida'); }
+}
+
+export class AlertasRikuyPort {
+  /**
+   * Escucha en vivo las alertas de la cápsula para una persona (Portadora o Cuidadora).
+   * @param {string} usuarioId - ID de quien escucha (RKY-… o FAM-…).
+   * @param {(alerta: Readonly<object>) => void} alRecibir - Recibe cada AlertaRikuy ya traducida.
+   * @returns {() => void} Función para dejar de escuchar.
+   */
+  suscribir() { noImplementado('AlertasRikuyPort', 'suscribir'); }
+
+  /**
+   * Avisa en vivo cada vez que la cápsula manda una lectura nueva (posición, pulso o señal),
+   * para que el mapa se actualice al instante sin esperar al siguiente refresco.
+   * @param {string} usuarioId - ID de quien escucha (RKY-… o FAM-…).
+   * @param {(aviso: {portadoraId: string, evento: string}) => void} alLlegar - Recibe cada aviso.
+   * @returns {() => void} Función para dejar de escuchar.
+   */
+  escucharLecturas() { noImplementado('AlertasRikuyPort', 'escucharLecturas'); }
 }

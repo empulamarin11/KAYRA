@@ -17,7 +17,7 @@
 
 ### 🛡️ Rikuy — Protección Física y Continuidad en Exteriores
 - **Geocercas por distancia Haversine:** Evaluación continua entre Zonas Seguras (verde) y Sectores de Precaución/Peligrosos (ámbar) sobre un mapa vectorial interactivo (`InteractiveGeoMap` en `react-native-svg`, compatible sin claves externas en Expo Go y Web).
-- **Watchdog de 60 segundos (`WatchdogContinuidad`):** Monitoreo de latido continuo; si la señal se interrumpe por más de 60 s, se activa la barra ámbar con la última ubicación guardada y respaldo automático de mensaje SMS.
+- **Watchdog de 60 segundos (`WatchdogContinuidad`):** Monitoreo de latido continuo; si la señal se interrumpe por más de 60 s, se activa la barra ámbar con la última ubicación guardada y un mensaje de respaldo simulado (sin envío SMS real ni integración con operadora).
 - **Detección de caídas (`> 2.6G`) y botón físico:** Procesamiento de lecturas del sensor **MPU-6050** y pulsador en la cápsula **ESP32-C3**, disparando un modal Coral con cuenta regresiva de **25 segundos** y escalamiento directo a **ECU 911**.
 - **Modo Silencioso Discreto (`StealthCalculatorOverlay`):** Camufla la aplicación como una calculadora funcional estándar. Mantener presionado `=` durante **3 segundos** regresa a la vista de Ruta; ingresar `911` + `=` envía una solicitud prioritaria silenciosa.
 
@@ -72,7 +72,7 @@ El backend desacopla completamente las reglas de dominio de la base de datos SQL
 | **Backend (`safety`)** | `SafetyRepositoryPort` | `SqliteSafetyRepository` (geocercas Haversine + Watchdog) | PostgreSQL + PostGIS |
 | **Backend (`wellness` / Kawsay)** | `WellnessRepositoryPort` + `GamificationRepositoryPort` heredado | `SqliteWellnessRepository` + `SqliteGamificationRepository` (submodelo de wellness) + `WellnessDomainService` (`NumPy`) | PostgreSQL + `pgvector` |
 | **Backend (`communication`)** | `CommunicationRepositoryPort` | `SqliteCommunicationRepository` | PostgreSQL |
-| **Backend (`assistant`)** | Contratos de accesibilidad y comandos | Servicio de dominio; integración mediante casos de uso | Adaptadores de plataforma |
+| **Backend (`assistant`)** | Contratos de accesibilidad y comandos | Dominio + router `/assistant` con adaptadores en memoria, aún sin registrar en `main.py` | Registro coordinado en `main.py` + persistencia |
 | **Backend (`realtime`)** | `RealtimePublisherPort` | `ConnectionManager` (`ws_manager.py`, FastAPI WebSockets `/ws/{unique_id}`) | Redis Pub/Sub + WebSockets |
 | **Frontend (`api`)** | Contratos de repositorio por contexto | `KayraHttpClient` + `KayraWebSocketClient` y adaptadores en `infrastructure/api/` | FastAPI + WebSockets en producción |
 | **Frontend (`storage`)** | Contratos desacoplados en `domain/<contexto>/repositories.js` | `offlineQueue.js` (SQLite con fallback en memoria) / `offlineQueue.web.js` (`localStorage` en Web), coordinados por `useKayraStore.js` | Sincronización offline al reconectar |
@@ -110,14 +110,14 @@ KAYRA/
 ├── backend-python/                      # Backend FastAPI + SQLAlchemy Async + SQLite + NumPy
 │   ├── requirements.txt
 │   ├── app/
-│   │   ├── main.py                      # Entrypoint FastAPI, CORS, lifespan y /health
+│   │   ├── main.py                      # Entrypoint FastAPI, CORS, lifespan y /health (routers: auth, telemetry, sync, wellness, gamification, ws)
 │   │   ├── domain/
 │   │   │   ├── identity/                # lenguaje.py, entidades y contratos
 │   │   │   ├── safety/                  # lenguaje.py, telemetría y Watchdog Rikuy
 │   │   │   ├── communication/           # lenguaje.py, solicitudes y mensajes
 │   │   │   ├── wellness/                # lenguaje.py, Kawsay y recompensas
 │   │   │   │   └── gamification/        # Submodelo de compatibilidad dentro de wellness
-│   │   │   ├── assistant/               # Accesibilidad y comandos
+│   │   │   ├── assistant/               # Accesibilidad y comandos (router aún no registrado en main.py)
 │   │   │   └── shared/                  # Eventos de dominio publicados
 │   │   ├── application/
 │   │   │   ├── ports/                   # repositories.py y realtime.py
@@ -126,9 +126,13 @@ KAYRA/
 │   │   │   ├── acl.py                   # Traducción de contratos de hardware/transporte
 │   │   │   ├── persistence/             # SQLite, modelos, repositorios y seed
 │   │   │   └── realtime/                # WebSocket por identificador
-│   │   └── interfaces/api/              # Routers FastAPI existentes
+│   │   └── interfaces/api/              # Routers FastAPI existentes (incluye assistant_router.py aislado)
 │   └── tests/
-│       └── test_kayra_backend.py
+│       ├── test_assistant_experience.py
+│       ├── test_geofence_api.py
+│       ├── test_kayra_backend.py
+│       ├── test_safety_experience.py
+│       └── test_support_api.py
 │
 ├── apps/
 │   └── mobile-web/                      # React Native + Expo SDK 58 + Expo Router; JavaScript puro
@@ -138,8 +142,8 @@ KAYRA/
 │       │   ├── _layout.jsx
 │       │   ├── index.jsx                # WelcomeScreen, renderizado inicial directo
 │       │   ├── (auth)/                  # login.jsx, register.jsx
-│       │   ├── (carrier)/               # Hoy, Ruta, Kawsay, identidad y layout
-│       │   └── (caregiver)/             # En Vivo, solicitudes, vinculación y layout
+│       │   ├── (carrier)/               # Hoy, Ruta, Kawsay, Mi ID, assistant y layout
+│       │   └── (caregiver)/             # En Vivo, solicitudes, vinculación, assistant y layout
 │       └── src/
 │           ├── domain/                  # rules.js y contextos con entidades, VOs y repositorios
 │           │   ├── identity/            # entidades, fábricas, VOs y contratos
@@ -180,22 +184,24 @@ cd KAYRA
 
 ```bash
 cd backend-python
-python -m venv .venv
+python -m venv .venv-local
 ```
 
 Activa el entorno virtual y luego instala las dependencias:
 
 ```powershell
 # Windows PowerShell
-.\.venv\Scripts\Activate.ps1
+.\.venv-local\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
 ```bash
 # macOS / Linux
-source .venv/bin/activate
+source .venv-local/bin/activate
 pip install -r requirements.txt
 ```
+
+> **Entorno seguro:** No actives ni commitees `backend-python/.venv`; usa `backend-python/.venv-local` (o `backend-python/venv`) para evitar arrastrar entornos locales a Git. No uses `git add .`; agrega archivos explícitos.
 
 Inicia FastAPI y WebSockets en el puerto `8000`:
 
@@ -203,11 +209,13 @@ Inicia FastAPI y WebSockets en el puerto `8000`:
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Para ejecutar las pruebas desde `backend-python/`:
+Para ejecutar las pruebas seguras desde `backend-python/` (no modifican `kayra.db` porque usan dominios puros o bases SQLite temporales):
 
 ```bash
-python -m pytest -v tests/test_kayra_backend.py
+python -m pytest -v tests/test_assistant_experience.py tests/test_safety_experience.py tests/test_geofence_api.py tests/test_support_api.py
 ```
+
+> `tests/test_kayra_backend.py` usa el engine y la base `kayra.db`; ejecútala solo con respaldo o aislamiento si no quieres modificar tu base local de demo.
 
 ### C. Frontend Mobile & Web (`apps/mobile-web/`)
 
@@ -241,10 +249,44 @@ El sketch C++ de la cápsula se encuentra en `firmware-esp32/kayra_capsule/kayra
 4. **Simulador IoT ESP32 (`⚡ Simulador IoT ESP32` en la cabecera):**
    - **Caída detectada (`MPU-6050`):** Dispara el modal Coral con cuenta regresiva de **25 segundos** y opciones para cancelar (*Estoy bien*) o escalar a **ECU 911**.
    - **Entrada a sector peligroso:** Mueve la ubicación al *Corredor Av. Occidental* y actualiza la geocerca a precaución.
-   - **Watchdog 60s sin señal + Respaldo SMS:** También disponible directamente desde el botón **"Simular sin señal"** en `En Vivo` (Mamá Elena); activa la barra ámbar con la última ubicación guardada y mensaje SMS de respaldo.
+   - **Watchdog 60s sin señal + mensaje de respaldo:** También disponible directamente desde el botón **"Simular sin señal"** en `En Vivo` (Mamá Elena); activa la barra ámbar con la última ubicación guardada y un mensaje de respaldo simulado (sin envío SMS real).
    - **Desviación KAWSAY 48h:** Calcula con NumPy insomnio + aislamiento y habilita la recomendación hacia **Línea 171 · Opción 6**.
 5. **Modo Silencioso Discreto:** En la pestaña `Ruta` (Camila), presiona **"Activar Modo Silencioso Discreto"** para mostrar la calculadora funcional. Mantén presionada la tecla **`=` durante 3 segundos** para regresar a `Ruta`.
 6. **Respiración 4s/6s y Cofre Semanal:** En `Kawsay` (Camila inicia con `260 pts` y racha de `6 días`), completa la sesión guiada **Inhala 4s · Exhala 6s** (`+40 pts`) para alcanzar **`300 / 300 pts`**, iluminar la insignia *"Maestro del Respiro"* y desbloquear/abrir el **Cofre Semanal**.
+
+### Estado actual y alcance real del asistente Okey KAYRA
+
+- **Integración backend pendiente:** `backend-python/app/main.py` registra hoy `auth`, `telemetry`, `sync`, `wellness`, `gamification` y `ws`. El router `/assistant` (`backend-python/app/interfaces/api/assistant_router.py`) existe y está probado de forma aislada, pero **no está registrado en `main.py`**; sus adaptadores de auditoría y registro de avisos son en memoria y falta persistencia. Mientras siga así, las llamadas del cliente a `/assistant/commands`, `/assistant/quick-alert` y `/assistant/guides/*` reciben HTTP 404 y se activa el respaldo local.
+- **Qué es real hoy:**
+  - Catálogo cerrado de comandos por rol interpretado en el dominio y guías paso a paso locales.
+  - Respaldo local del comando/aviso en `offlineQueue` (SQLite con fallback en memoria en nativo; `localStorage` en Web) y registro `assistant:last-carrier-activity` para que `/(caregiver)/assistant` muestre el último aviso en el mismo dispositivo/navegador.
+  - Confirmación honesta en pantalla: `Guardado en este dispositivo` (`origen: 'local_pendiente'`, `confirmadoPorServidor: false`, estado `pendiente_sincronizacion`) vs. `Aviso enviado` (`origen: 'remoto'`, `confirmadoPorServidor: true`, solo con HTTP 2xx). HTTP `403`/`422` se respetan como rechazo y no se disfrazan como éxito local.
+  - **Dictado por voz:** `SpeechRecognition` / `webkitSpeechRecognition` solo en navegador web compatible (Chrome/Edge con permiso de micrófono). En nativo o sin soporte cae a dictado por teclado con auto-envío tras `1.6 s` de silencio.
+  - **"Leer en voz alta":** usa `AccessibilityInfo.announceForAccessibility` (lector de pantalla del sistema), no un TTS de audio independiente.
+- **Qué NO es real / no prometer:**
+  - No hay envío SMS real ni integración con operadora; las llamadas telefónicas son simuladas en la interfaz.
+  - No hay entrega entre dispositivos distintos mientras `/assistant` no esté registrado en `main.py` y los adaptadores sigan en memoria.
+  - No hay notas de voz grabadas, video ni TTS de audio propio en Okey KAYRA.
+- **Comandos reales por rol (catálogo cerrado):**
+
+  | Rol | Comandos permitidos |
+  | :--- | :--- |
+  | **Portadora** | `VOLVER_A_CASA`, `NECESITO_CALMA`, `AVISAR_CIRCULO`, `MODO_SILENCIOSO`, `ENVIAR_ABRAZO` |
+  | **Cuidadora** | `VER_UBICACION`, `ENVIAR_ABRAZO`, `REVISAR_SOLICITUDES`, `SOLICITAR_LLAMADA` |
+
+  `ENVIAR_ABRAZO` está permitido tanto para **Portadora** como para **Cuidadora**. En la UI de Portadora, *Avisar a mamá* corresponde a `AVISAR_CIRCULO` y *Enviar abrazo* a `ENVIAR_ABRAZO`; en Cuidadora, *Avisar a Camila* corresponde a `SOLICITAR_LLAMADA` y *Enviar abrazo* a `ENVIAR_ABRAZO`.
+
+### Guía rápida de demo — Okey KAYRA (Camila y Mamá Elena)
+
+1. Abre la app Web (`cd apps/mobile-web`, `npx expo start -c`, tecla `w`). Para dictado por micrófono usa Chrome o Edge; si no hay micrófono disponible, dicta con el teclado.
+2. Inicia sesión con los perfiles demo:
+   - **Camila — Portadora (`RKY-7429`):** rutas `/(carrier)` (Hoy), `/(carrier)/route` (Ruta), `/(carrier)/kawsay` (Kawsay), `/(carrier)/identity` (Mi ID) y `/(carrier)/assistant` (Okey KAYRA). El lanzador del encabezado o el botón *Asistente* abren `/(carrier)/assistant`.
+   - **Mamá Elena — Cuidadora (`FAM-3018`):** rutas `/(caregiver)` (En Vivo), `/(caregiver)/requests` (Solicitudes), `/(caregiver)/link` (Vincular ID) y `/(caregiver)/assistant` (Okey KAYRA). El lanzador del encabezado abre `/(caregiver)/assistant`.
+3. **Flujo Portadora:** en `/(carrier)/assistant` toca el orbe y di o selecciona *Avisar a mamá* (`AVISAR_CIRCULO`) o *Enviar abrazo* (`ENVIAR_ABRAZO`). Sin `/assistant` registrado verás **`Guardado en este dispositivo`** con *"Pendiente de sincronizar con el servidor. Aún no se ha enviado a Mamá Elena."*; solo con respuesta HTTP 2xx del backend verás **`Aviso enviado`** / confirmación de abrazo. *Leer en voz alta* se anuncia por el lector de pantalla del sistema.
+4. **Flujo Cuidadora:** en `/(caregiver)/assistant`, la tarjeta de último aviso muestra el registro local de Camila con la etiqueta **`Registro local de este dispositivo`** si quedó pendiente. *Enviar abrazo* también está permitido para Cuidadora; *Avisar a Camila* usa `SOLICITAR_LLAMADA` y es una acción simulada de interfaz.
+5. **Criterio de demo honesta:** no presentar `Guardado en este dispositivo` como mensaje entregado ni prometer recepción en otro dispositivo hasta que exista el PR coordinado que registre `/assistant` en `main.py` y lo respalde con persistencia.
+
+> **Nota breve de entorno seguro:** no activar ni commitear `backend-python/.venv` (usar `venv` o `.venv-local`), no usar `git add .` y ejecutar solo las pruebas seguras indicadas en la sección 4.B para no modificar `kayra.db`.
 
 ---
 
@@ -258,7 +300,7 @@ El sketch C++ de la cápsula se encuentra en `firmware-esp32/kayra_capsule/kayra
 
 ### 🧪 Alcance del Prototipo vs. Hardware Real
 - **Lógica funcional real:** Reglas DDD en JavaScript puro y Python, cálculo de línea base de 7 días con NumPy (Z-score + similitud coseno), distancia Haversine, persistencia asíncrona SQLite (`kayra.db`), comunicación WebSocket en tiempo real y cola offline.
-- **Componentes simulados para demostración sin hardware:** Las lecturas del sensor físico ESP32-C3 (`MAX30102` / `MPU-6050`), el envío real de SMS de respaldo y las llamadas telefónicas en entorno Web se simulan mediante el panel `IoTSimulatorDrawer` y acciones de interfaz, manteniendo listo el sketch C++ en `firmware-esp32/kayra_capsule/kayra_capsule.ino` para conexión con hardware físico.
+- **Componentes simulados para demostración sin hardware:** Las lecturas del sensor físico ESP32-C3 (`MAX30102` / `MPU-6050`), el mensaje de respaldo del Watchdog (no existe envío SMS real ni integración con operadora) y las llamadas telefónicas en entorno Web se simulan mediante el panel `IoTSimulatorDrawer` y acciones de interfaz, manteniendo listo el sketch C++ en `firmware-esp32/kayra_capsule/kayra_capsule.ino` para conexión con hardware físico.
 
 ### 🔀 Flujo de Trabajo (Conventional Commits)
 Se recomienda utilizar prefijos estándar: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
@@ -282,7 +324,7 @@ git switch main
 git pull --ff-only origin main
 git switch -c feat/integranteX-descripcion
 # Implementar y probar el módulo asignado
-git add .
+git add ruta/archivo1 ruta/archivo2
 git commit -m "feat: describe el cambio"
 git push -u origin feat/integranteX-descripcion
 ```

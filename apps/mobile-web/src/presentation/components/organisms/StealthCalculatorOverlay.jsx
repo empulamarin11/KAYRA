@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { BotonDegradado } from '../atoms/BotonDegradado.jsx';
 import { Typography } from '../atoms/Typography.jsx';
+import { TextoFigma } from '../molecules/AccesoUI.jsx';
+import { MarcoFigma, useBordesFigma } from '../atoms/MarcoFigma.jsx';
 
 /** Colores y medidas del Figma A5 · Modo silencioso camuflado (nodo 1:2199). */
 const FIGMA = Object.freeze({
@@ -14,8 +16,6 @@ const FIGMA = Object.freeze({
   igual: '#253339',
   borde: 'rgba(15, 118, 110, 0.10)',
   ambar: '#F59E0B',
-  degradadoInicio: '#0F766E',
-  degradadoFin: '#115E59',
 });
 
 const TECLAS = Object.freeze([
@@ -67,6 +67,7 @@ export const presionarTecla = (estado, tecla) => {
  * @param {{visible: boolean, onExitStealth: () => void, onSilentSos: () => void}} props
  */
 export const StealthCalculatorOverlay = ({ visible, onExitStealth, onSilentSos }) => {
+  const { top } = useBordesFigma();
   const [estado, setEstado] = useState(ESTADO_INICIAL);
   const [progreso, setProgreso] = useState(0);
   const temporizador = useRef(null);
@@ -104,78 +105,69 @@ export const StealthCalculatorOverlay = ({ visible, onExitStealth, onSilentSos }
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onExitStealth}>
-      <ScrollView style={styles.fondo} contentContainerStyle={styles.contenido}>
-        <View style={styles.encabezado}>
-          <Typography variant="h1" color={FIGMA.texto} style={styles.titulo}>Calculadora</Typography>
-          {/* Punto ámbar: transmisión silenciosa activa, sin sonido ni vibración. */}
-          <View style={styles.puntoSilencioso} accessibilityLabel="Transmisión silenciosa activa" />
-        </View>
+      <MarcoFigma>
+        <ScrollView style={styles.fondo} contentContainerStyle={[styles.contenido, { paddingTop: Math.max(top, 24) + 14 }]}>
+          <View style={styles.encabezado}>
+            <Typography color={FIGMA.texto} accessibilityRole="header" style={styles.titulo}>Calculadora</Typography>
+            {/* Punto ámbar: transmisión silenciosa activa, sin sonido ni vibración. */}
+            <View style={styles.puntoSilencioso} accessibilityLabel="Transmisión silenciosa activa" />
+          </View>
 
-        <View style={styles.pantalla}>
-          <Typography variant="body" color={FIGMA.textoSuave} align="right" style={styles.expresion} numberOfLines={1}>
-            {progreso > 0 ? 'Volviendo…' : estado.expresion || ' '}
-          </Typography>
-          <Typography variant="display" color={FIGMA.texto} align="right" style={styles.numero} numberOfLines={1} adjustsFontSizeToFit>
-            {estado.pantalla}
-          </Typography>
-          {progreso > 0 ? <View style={[styles.barraEspera, { width: `${progreso * 100}%` }]} /> : null}
-        </View>
+          <View style={styles.pantalla}>
+            <TextoFigma talla={17} color={FIGMA.textoSuave} align="right" numberOfLines={1}>
+              {progreso > 0 ? 'Volviendo…' : estado.expresion || ' '}
+            </TextoFigma>
+            <Typography color={FIGMA.texto} align="right" style={styles.numero} numberOfLines={1} adjustsFontSizeToFit>
+              {estado.pantalla}
+            </Typography>
+            {progreso > 0 ? <View style={[styles.barraEspera, { width: `${progreso * 100}%` }]} /> : null}
+          </View>
 
-        <View style={styles.teclado}>
-          {TECLAS.map((fila) => (
-            <View key={fila.join('')} style={styles.fila}>
-              {fila.map((tecla) => {
-                const esIgual = tecla === '=';
-                return (
-                  <Pressable
-                    key={tecla}
-                    accessibilityRole="button"
-                    accessibilityLabel={tecla}
-                    onPress={() => tocar(tecla)}
-                    onPressIn={esIgual ? empezarEspera : undefined}
-                    onPressOut={esIgual ? detenerEspera : undefined}
-                    style={({ pressed }) => [
-                      styles.tecla,
-                      OPERADORES.includes(tecla) && styles.teclaOperador,
-                      esIgual && styles.teclaIgual,
-                      pressed && styles.presionada,
-                    ]}
-                  >
-                    <Typography variant="h1" color={esIgual ? '#FFFFFF' : FIGMA.texto} style={styles.textoTecla}>{tecla}</Typography>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
-        </View>
+          <View style={styles.teclado}>
+            {TECLAS.map((fila) => (
+              <View key={fila.join('')} style={styles.fila}>
+                {fila.map((tecla) => {
+                  const esIgual = tecla === '=';
+                  return (
+                    <Pressable
+                      key={tecla}
+                      accessibilityRole="button"
+                      accessibilityLabel={tecla}
+                      onPress={() => tocar(tecla)}
+                      onPressIn={esIgual ? empezarEspera : undefined}
+                      onPressOut={esIgual ? detenerEspera : undefined}
+                      style={({ pressed }) => [
+                        styles.tecla,
+                        OPERADORES.includes(tecla) && styles.teclaOperador,
+                        esIgual && styles.teclaIgual,
+                        pressed && styles.presionada,
+                      ]}
+                    >
+                      <TextoFigma talla={26} alto={30} fuerte color={esIgual ? '#FFFFFF' : FIGMA.texto}>{tecla}</TextoFigma>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
 
-        <Typography variant="micro" color={FIGMA.textoSuave} align="center" style={styles.ayuda}>
-          Mantén presionado «=» durante 3 s para volver.
-        </Typography>
+          <TextoFigma talla={11} alto={14} fuerte color={FIGMA.textoSuave} align="center" style={styles.ayuda}>
+            Mantén presionado «=» durante 3 s para volver.
+          </TextoFigma>
 
-        <Pressable onPress={onExitStealth} accessibilityRole="button" accessibilityLabel="Salir" style={({ pressed }) => [styles.botonSalir, pressed && styles.presionada]}>
-          <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
-            <Defs>
-              <LinearGradient id="degradadoSalirCalculadora" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor={FIGMA.degradadoInicio} />
-                <Stop offset="1" stopColor={FIGMA.degradadoFin} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill="url(#degradadoSalirCalculadora)" />
-          </Svg>
-          <Typography variant="h3" color="#FFFFFF" align="center" style={styles.textoSalir}>Salir</Typography>
-        </Pressable>
-      </ScrollView>
+          <BotonDegradado etiqueta="Salir" onPress={onExitStealth} idDegradado="degradadoSalirCalculadora" estilo={styles.botonSalir} />
+        </ScrollView>
+      </MarcoFigma>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: FIGMA.fondo },
-  contenido: { width: '100%', maxWidth: 430, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 58, paddingBottom: 28 },
+  contenido: { width: '100%', maxWidth: 430, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: 28 },
   encabezado: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 4, paddingRight: 8 },
-  titulo: { fontSize: 27, lineHeight: 30, fontWeight: '700' },
-  puntoSilencioso: { width: 7, height: 7, borderRadius: 4, backgroundColor: FIGMA.ambar },
+  titulo: { fontSize: 27, fontFamily: 'PlusJakartaSans_700Bold', fontWeight: 'normal', lineHeight: 30 },
+  puntoSilencioso: { marginBottom: 5, width: 7, height: 7, borderRadius: 4, backgroundColor: FIGMA.ambar },
   pantalla: {
     marginTop: 29,
     height: 161,
@@ -184,16 +176,11 @@ const styles = StyleSheet.create({
     paddingTop: 23,
     backgroundColor: FIGMA.pantalla,
     overflow: 'hidden',
-    shadowColor: '#0F766E',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 3,
+    boxShadow: '0px 12px 32px rgba(15, 118, 110, 0.08)',
   },
-  expresion: { fontSize: 17, lineHeight: 20 },
-  numero: { marginTop: 12, fontSize: 49, lineHeight: 55, fontWeight: '700' },
+  numero: { marginTop: 33, fontSize: 48, fontFamily: 'PlusJakartaSans_700Bold', fontWeight: 'normal', lineHeight: 55 },
   barraEspera: { position: 'absolute', left: 0, bottom: 0, height: 4, backgroundColor: FIGMA.ambar },
-  teclado: { marginTop: 28, gap: 13 },
+  teclado: { marginTop: 29, marginRight: 8, gap: 13 },
   fila: { flexDirection: 'row', gap: 6 },
   tecla: {
     flex: 1,
@@ -207,20 +194,7 @@ const styles = StyleSheet.create({
   },
   teclaOperador: { backgroundColor: FIGMA.operador },
   teclaIgual: { backgroundColor: FIGMA.igual },
-  textoTecla: { fontSize: 26, lineHeight: 29, fontWeight: '600' },
   presionada: { opacity: 0.8 },
-  ayuda: { marginTop: 38, fontSize: 11, lineHeight: 14, fontWeight: '600' },
-  botonSalir: {
-    marginTop: 15,
-    height: 60,
-    borderRadius: 16,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    shadowColor: '#115E59',
-    shadowOpacity: 0.24,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 3,
-  },
-  textoSalir: { fontSize: 16, lineHeight: 20 },
+  ayuda: { marginTop: 49, paddingLeft: 12 },
+  botonSalir: { marginTop: 15 },
 });

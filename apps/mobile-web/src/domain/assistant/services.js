@@ -5,6 +5,9 @@
 
 import { ComandoAccesible, COMANDOS_POR_ROL, crearRespuestaAccesible } from './valueObjects';
 import { ComandoAccesibleInterpretado, ComandoRechazado } from './domainEvents';
+import { BIBLIOTECA_SINONIMOS_VOZ, normalizarFraseVoz, resolverIntencionPorVoz } from './sinonimosVoz';
+
+export { BIBLIOTECA_SINONIMOS_VOZ, normalizarFraseVoz, resolverIntencionPorVoz };
 
 /** Acciones internas autorizadas por cada intención del catálogo del producto. */
 const accionesPorIntencion = Object.freeze({
@@ -14,6 +17,7 @@ const accionesPorIntencion = Object.freeze({
   MODO_SILENCIOSO: 'activarModoSilencioso',
   VER_UBICACION: 'consultarUbicacion',
   ENVIAR_ABRAZO: 'enviarAbrazo',
+  ENVIAR_BESO: 'enviarBeso',
   REVISAR_SOLICITUDES: 'revisarSolicitudes',
   SOLICITAR_LLAMADA: 'solicitarLlamada',
 });
@@ -63,5 +67,15 @@ export class AsistenteOkeyKayra {
         accion: accionesPorIntencion[comando.intencion],
       }),
     });
+  }
+
+  /**
+   * Traduce una frase natural en español a la intención permitida para el rol indicado.
+   * @param {string} frase - Expresión de voz o texto libre.
+   * @param {'Portadora'|'Cuidadora'} rol - Rol activo en el asistente.
+   * @returns {Readonly<object>|null} Coincidencia de intención o `null` si no se reconoce.
+   */
+  static interpretarFrase(frase, rol = 'Portadora') {
+    return resolverIntencionPorVoz(frase, rol);
   }
 }

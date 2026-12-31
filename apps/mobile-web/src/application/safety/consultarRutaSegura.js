@@ -5,10 +5,28 @@ import { evaluarRiesgoEnGeocercas } from '../../domain/safety/services';
  * y deja que el dominio decida el nivel de riesgo. No conoce REST ni React.
  */
 export class ConsultarRutaSegura {
-  /** @param {{repositorioRikuy: import('../ports/safetyPorts').RikuyRepositoryPort}} dependencias */
-  constructor({ repositorioRikuy }) {
+  /**
+   * @param {{repositorioRikuy: import('../ports/safetyPorts').RikuyRepositoryPort,
+   *   lecturasEnVivo?: import('../ports/safetyPorts').AlertasRikuyPort}} dependencias
+   */
+  constructor({ repositorioRikuy, lecturasEnVivo = null }) {
     if (!repositorioRikuy) throw new Error('ConsultarRutaSegura requiere repositorioRikuy.');
     this.repositorioRikuy = repositorioRikuy;
+    this.lecturasEnVivo = lecturasEnVivo;
+  }
+
+  /**
+   * Tiempo real: cada vez que la cápsula manda una lectura nueva vuelve a consultar la ruta
+   * y la entrega al instante. Sin canal en vivo no hace nada (queda el refresco periódico).
+   * @param {{portadoraId: string, usuarioId: string, alActualizar: (ruta: object) => void, alFallar?: (error: Error) => void}} entrada
+   * @returns {() => void} Deja de seguir la ruta.
+   */
+  seguirEnVivo({ portadoraId, usuarioId, alActualizar, alFallar = () => {} }) {
+    if (!this.lecturasEnVivo || !portadoraId || !usuarioId) return () => {};
+    return this.lecturasEnVivo.escucharLecturas(usuarioId, (aviso) => {
+      if (aviso.portadoraId && aviso.portadoraId !== portadoraId) return;
+      this.ejecutar({ portadoraId }).then(alActualizar, alFallar);
+    });
   }
 
   /**
@@ -22,17 +40,21 @@ export class ConsultarRutaSegura {
       this.repositorioRikuy.listarGeocercas(portadoraId),
     ]);
     const continuidad = capsula?.continuidad ?? null;
+    const actual = capsula?.posicion ?? null;
+    const ultimaConocida = continuidad?.ultimaCoordenadaConocida ?? null;
     // Sin señal se muestra la última coordenada conocida, nunca como posición en vivo.
-    const posicion = continuidad?.sinSenal
-      ? continuidad.ultimaCoordenadaConocida ?? capsula?.posicion ?? null
-      : capsula?.posicion ?? null;
+    // Si la última lectura llegó sin GPS (por ejemplo, sólo pulso), también se usa la última conocida.
+    const posicion = continuidad?.sinSenal ? ultimaConocida ?? actual : actual ?? ultimaConocida;
     return Object.freeze({
       portadoraId,
       posicion,
-      enVivo: Boolean(posicion) && !continuidad?.sinSenal && !posicion.esRespaldo,
+      enVivo: Boolean(posicion) && posicion === actual && !continuidad?.sinSenal && !posicion.esRespaldo,
       geocercas: Object.freeze([...geocercas]),
       riesgo: evaluarRiesgoEnGeocercas(posicion, geocercas),
       continuidad,
+      // Para la pantalla 08 · Cápsula: lectura de sensores y alertas abiertas de la misma consulta.
+      sensores: capsula?.sensores ?? null,
+      alertasAbiertas: Object.freeze([...(capsula?.alertasAbiertas ?? [])]),
       fuente: capsula?.fuente ?? 'sin_datos',
     });
   }

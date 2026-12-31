@@ -3,9 +3,15 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { BottomNavigationBar } from '../organisms/BottomNavigationBar.jsx';
+import { AlertBanner } from '../molecules/AlertBanner.jsx';
+import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLauncher.jsx';
+import { NavegacionFamiliar } from '../organisms/NavegacionFamiliar.jsx';
 import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 
+/**
+ - Plantilla de la portadora.
+ - encabezadoPropio: en el teléfono, la pantalla dibuja su encabezado, sus avisos y su desplazamiento (Figma "Mi ruta segura").
+ */
 export const CarrierMobileTemplate = ({
                                           tabs,
                                           activeTab,
@@ -13,16 +19,23 @@ export const CarrierMobileTemplate = ({
                                           onSwitchRole,
                                           children,
                                           immersive = false,
+                                          showAssistantLauncher = true,
+                                          encabezadoPropio = false,
+                                          fondoMenu,
                                       }) => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isMobile = format === '9:16';
+    const pantallaCompleta = encabezadoPropio && isMobile;
+    const conMenuInferior = isMobile && !immersive;
+    const bordes = ['left', 'right', !pantallaCompleta && 'top', !conMenuInferior && 'bottom'].filter(Boolean);
+    const banner = useKayraStore((s) => s.banner);
+    const setBanner = useKayraStore((s) => s.setBanner);
     const setSimulatorOpen = useKayraStore((s) => s.setSimulatorDrawerOpen);
     const carrierId = useKayraStore((s) => s.snapshot?.carrier?.unique_id ?? '');
-    const isTodayFullBleed = isMobile && activeTab === 'today';
 
     return (
-        <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+        <SafeAreaView edges={bordes} style={styles.safe}>
             <View style={styles.root}>
                 {!isMobile && !immersive ? (
                     <ResponsiveSidebarNav
@@ -37,7 +50,18 @@ export const CarrierMobileTemplate = ({
                 ) : null}
 
                 <View style={styles.mainColumn}>
-                    {immersive || isTodayFullBleed ? (
+                    {!immersive && !pantallaCompleta && showAssistantLauncher ? (
+                        <View style={styles.topUtility}>
+                            <View style={styles.topUtilityRow}>
+                                <AsistenteOkeyKayraLauncher
+                                    role="Portadora"
+                                    style={styles.headerAssistantLauncher}
+                                />
+                            </View>
+                        </View>
+                    ) : null}
+
+                    {immersive || pantallaCompleta ? (
                         <View style={styles.immersiveContent}>{children}</View>
                     ) : (
                         <ScrollView
@@ -57,8 +81,8 @@ export const CarrierMobileTemplate = ({
                         </ScrollView>
                     )}
 
-                    {isMobile && !immersive ? (
-                        <BottomNavigationBar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} />
+                    {conMenuInferior ? (
+                        <NavegacionFamiliar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} fondo={fondoMenu} />
                     ) : null}
                 </View>
             </View>
@@ -84,6 +108,30 @@ const styles = StyleSheet.create({
         flex: 1,
         width: '100%',
         height: '100%',
+    },
+    topUtility: {
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
+        backgroundColor: colors.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.borderLight,
+    },
+    topUtilityRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: spacing.sm,
+        flexWrap: 'wrap',
+    },
+    headerAssistantLauncher: {
+        minHeight: 34,
+        marginLeft: 'auto',
+        paddingHorizontal: spacing.sm,
+        gap: spacing.xs,
+        backgroundColor: colors.mintTint,
+        borderColor: '#99F6E4',
+        shadowOpacity: 0,
+        elevation: 0,
     },
     scroll: {
         flex: 1,

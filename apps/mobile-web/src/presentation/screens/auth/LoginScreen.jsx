@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Fingerprint } from 'lucide-react-native';
 import { kayraApi } from '../../../infrastructure/api/kayraApiClient.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
-import { spacing } from '../../../infrastructure/theme/tokens.js';
+import { useEscalaFigma } from '../../components/atoms/MarcoFigma.jsx';
+import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
 import { BotonDegradado } from '../../components/atoms/BotonDegradado.jsx';
-import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
+import { IconoAtras, IconoHuella } from '../../components/atoms/IconosFigma.jsx';
+import { LogoAcceso } from '../../components/atoms/LogoAcceso.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
-import { FondoAcceso } from '../../components/organisms/FondoAcceso.jsx';
-import { AuthOnboardingTemplate } from '../../components/templates/AuthOnboardingTemplate.jsx';
+import { TextoFigma } from '../../components/molecules/AccesoUI.jsx';
+import { AccesoTemplate } from '../../components/templates/AccesoTemplate.jsx';
 
 const FIGMA = Object.freeze({
   textoFuerte: '#163C36',
@@ -17,26 +18,13 @@ const FIGMA = Object.freeze({
   verde: '#0F766E',
   tarjeta: '#FFFCF5',
   campo: '#F2F7F6',
-  botonClaro: '#E8F3EC',
-  logoFondo: '#E7F7EF',
   borde: 'rgba(15, 118, 110, 0.1)',
   error: '#B4534B',
 });
 
-const BotonClaro = ({ children, onPress, deshabilitado, etiqueta, estilo }) => (
-    <Pressable
-        onPress={onPress}
-        disabled={deshabilitado}
-        accessibilityRole="button"
-        accessibilityLabel={etiqueta}
-        style={({ pressed }) => [styles.botonClaro, estilo, deshabilitado && styles.atenuado, pressed && styles.presionado]}
-    >
-      {children}
-    </Pressable>
-);
-
 export const LoginScreen = () => {
   const router = useRouter();
+  const width = useWindowDimensions().width / useEscalaFigma();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
@@ -59,7 +47,6 @@ export const LoginScreen = () => {
           sesion?.username ||
           limpio;
 
-      // Usa el identificador real del usuario y conserva link_code por separado
       const userId = sesion?.id || sesion?.user_id || sesion?.link_code;
       const linkCode = sesion?.link_code || null;
 
@@ -96,31 +83,50 @@ export const LoginScreen = () => {
     }
   };
 
+  const tallaTitulo = Math.min(34, (width - 48) / 10.05);
+
+  const pie = (
+      <BotonDegradado
+          etiqueta="Ingresar a mi círculo"
+          conFlecha
+          idDegradado="degradadoIngresar"
+          cargando={cargando}
+          deshabilitado={cargando}
+          onPress={entrar}
+      />
+  );
+
   return (
-      <AuthOnboardingTemplate fondo={<FondoAcceso />} centrado={false}>
-        <View style={styles.encabezado}>
-          <BotonClaro etiqueta="Volver a la bienvenida" onPress={() => router.replace('/')} estilo={styles.botonAtras}>
-            <ChevronLeft size={20} color={FIGMA.verde} strokeWidth={2.6} />
-          </BotonClaro>
+      <AccesoTemplate pie={pie}>
+        <BotonClaro etiqueta="Volver a la bienvenida" onPress={() => router.replace('/')} estilo={styles.botonAtras}>
+          <IconoAtras color={FIGMA.verde} />
+        </BotonClaro>
 
-          <View style={styles.marca}>
-            <View style={styles.logo}>
-              <KayraLogo size={44} />
-            </View>
-            <Typography variant="micro" color={FIGMA.verde} style={styles.etiquetaMarca}>ACCESO A KAYRA</Typography>
-          </View>
-
-          <View style={styles.titulos}>
-            <Typography variant="display" color={FIGMA.textoFuerte} style={styles.titulo}>Bienvenido de vuelta</Typography>
-            <Typography variant="body" color={FIGMA.textoSuave} style={styles.subtitulo}>Tu círculo de cuidado te espera.</Typography>
-          </View>
+        <View style={styles.marca}>
+          <LogoAcceso />
+          <TextoFigma talla={11} alto={14} fuerte color={FIGMA.verde} style={styles.etiquetaMarca}>
+            ACCESO A KAYRA
+          </TextoFigma>
         </View>
 
-        <View style={styles.tarjeta}>
-          <Typography variant="body" color={FIGMA.textoSuave} style={styles.etiquetaCampo}>Usuario</Typography>
+        <Typography
+            variant="display"
+            color={FIGMA.textoFuerte}
+            accessibilityRole="header"
+            style={[styles.titulo, { fontSize: tallaTitulo }]}
+        >
+          Bienvenido de vuelta
+        </Typography>
+        <TextoFigma style={styles.subtitulo}>Tu círculo de cuidado te espera.</TextoFigma>
+
+        <View style={[styles.tarjeta, styles.credenciales]}>
+          <TextoFigma>Usuario</TextoFigma>
           <TextInput
               value={username}
-              onChangeText={(texto) => { setAviso(null); setUsername(texto.toLowerCase().replace(/\s+/g, '')); }}
+              onChangeText={(texto) => {
+                setAviso(null);
+                setUsername(texto.toLowerCase().replace(/\s+/g, ''));
+              }}
               placeholder="Ej. sofia24"
               placeholderTextColor={FIGMA.textoSuave}
               autoCapitalize="none"
@@ -130,11 +136,14 @@ export const LoginScreen = () => {
               style={styles.campo}
           />
 
-          <Typography variant="body" color={FIGMA.textoSuave} style={styles.etiquetaCampo}>Contraseña</Typography>
+          <TextoFigma style={styles.etiquetaContrasena}>Contraseña</TextoFigma>
           <View style={styles.filaContrasena}>
             <TextInput
                 value={password}
-                onChangeText={(texto) => { setAviso(null); setPassword(texto); }}
+                onChangeText={(texto) => {
+                  setAviso(null);
+                  setPassword(texto);
+                }}
                 placeholder="••••••••"
                 placeholderTextColor={FIGMA.textoSuave}
                 secureTextEntry
@@ -149,7 +158,7 @@ export const LoginScreen = () => {
                 onPress={() => setAviso('La huella estará disponible pronto. Entra con tu usuario y contraseña.')}
                 estilo={styles.botonHuella}
             >
-              <Fingerprint size={22} color={FIGMA.verde} />
+              <IconoHuella color={FIGMA.verde} />
             </BotonClaro>
           </View>
 
@@ -159,18 +168,7 @@ export const LoginScreen = () => {
               </Typography>
           ) : null}
         </View>
-
-        <View style={styles.espaciador} />
-
-        <BotonDegradado
-            etiqueta="Ingresar a mi círculo"
-            conFlecha
-            idDegradado="degradadoIngresar"
-            cargando={cargando}
-            deshabilitado={cargando}
-            onPress={entrar}
-        />
-      </AuthOnboardingTemplate>
+      </AccesoTemplate>
   );
 };
 
@@ -183,56 +181,36 @@ const sombraTarjeta = {
 };
 
 const styles = StyleSheet.create({
-  encabezado: { gap: spacing.md, paddingHorizontal: spacing.xs },
-  botonAtras: { width: 44, height: 42 },
-  marca: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  logo: {
-    width: 46,
-    height: 46,
-    borderRadius: 16,
-    backgroundColor: FIGMA.logoFondo,
-    alignItems: 'center',
-    justifyContent: 'center',
+  botonAtras: { width: 44, height: 42, minHeight: 42, marginLeft: 4, paddingTop: 2.5 },
+  marca: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, marginLeft: 2 },
+  etiquetaMarca: { marginTop: -4, letterSpacing: 0 },
+  titulo: {
+    marginTop: 11,
+    marginLeft: 4,
+    marginRight: -10,
+    fontSize: 34,
+    lineHeight: 41,
+    fontFamily: 'PlusJakartaSans_700Bold',
+    fontWeight: 'normal',
   },
-  etiquetaMarca: { fontSize: 11, lineHeight: 14, letterSpacing: 0.4 },
-  titulos: { gap: spacing.sm },
-  titulo: { fontSize: 34, lineHeight: 38, fontWeight: '700' },
-  subtitulo: { fontSize: 16, lineHeight: 20 },
-  tarjeta: {
-    backgroundColor: FIGMA.tarjeta,
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 18,
-    gap: 4,
-    ...sombraTarjeta,
-  },
-  etiquetaCampo: { fontSize: 16, lineHeight: 20, marginBottom: 2 },
+  subtitulo: { marginTop: 12, marginLeft: 4 },
+  tarjeta: { backgroundColor: FIGMA.tarjeta, borderRadius: 24, ...sombraTarjeta },
+  credenciales: { marginTop: 21, paddingTop: 14, paddingLeft: 18, paddingRight: 26, paddingBottom: 18 },
   campo: {
     height: 52,
+    marginTop: 3,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: FIGMA.borde,
     backgroundColor: FIGMA.campo,
     paddingHorizontal: 13,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
     color: FIGMA.textoFuerte,
-    marginBottom: 6,
   },
+  etiquetaContrasena: { marginTop: 6 },
   filaContrasena: { flexDirection: 'row', gap: 7 },
-  campoContrasena: { flex: 1 },
-  botonHuella: { width: 54, height: 52 },
-  mensaje: { marginTop: spacing.xs },
-  botonClaro: {
-    backgroundColor: FIGMA.botonClaro,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: FIGMA.borde,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  espaciador: { flexGrow: 1, minHeight: spacing.lg },
-  atenuado: { opacity: 0.6 },
-  presionado: { opacity: 0.85 },
+  campoContrasena: { flex: 1, minWidth: 0 },
+  botonHuella: { width: 54, marginTop: 3 },
+  mensaje: { marginTop: 8 },
 });

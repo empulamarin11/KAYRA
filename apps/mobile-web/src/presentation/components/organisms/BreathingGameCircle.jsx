@@ -1,143 +1,67 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
-import { Wind } from 'lucide-react-native';
-import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
-import { BadgePill } from '../atoms/BadgePill.jsx';
-import { Button } from '../atoms/Button.jsx';
-import { CardSurface } from '../atoms/CardSurface.jsx';
-import { Typography } from '../atoms/Typography.jsx';
-/**
- * Guided breathing minigame: Inhala 4s · Exhala 6s.
- * Grants +40 CalmPoints and unlocks "Maestro del Respiro".
- */
-export const BreathingGameCircle = ({ onCompleteSession, }) => {
-    const [phase, setPhase] = useState('idle');
-    const [secondsLeft, setSecondsLeft] = useState(0);
-    const [cycle, setCycle] = useState(0);
-    const scaleAnim = useRef(new Animated.Value(0.75)).current;
-    useEffect(() => {
-        if (phase === 'idle' || phase === 'done')
-            return;
-        Animated.timing(scaleAnim, {
-            toValue: phase === 'inhale' ? 1.15 : 0.72,
-            duration: phase === 'inhale' ? 4000 : 6000,
-            useNativeDriver: true,
-        }).start();
-        const interval = setInterval(() => {
-            setSecondsLeft((prev) => {
-                if (prev > 1)
-                    return prev - 1;
-                if (phase === 'inhale') {
-                    setPhase('exhale');
-                    return 6;
-                }
-                // Completed one 4s+6s cycle (2 cycles for quick interactive demo)
-                if (cycle + 1 >= 2) {
-                    setPhase('done');
-                    onCompleteSession();
-                    return 0;
-                }
-                setCycle((c) => c + 1);
-                setPhase('inhale');
-                return 4;
-            });
-        }, 1000);
-        return () => clearInterval(interval);
-    }, [phase, cycle, scaleAnim, onCompleteSession]);
-    const startSession = () => {
-        setCycle(0);
-        setPhase('inhale');
-        setSecondsLeft(4);
-    };
-    const phaseLabel = phase === 'idle'
-        ? 'Listo para respirar'
-        : phase === 'inhale'
-            ? `Inhala suave · ${secondsLeft}s`
-            : phase === 'exhale'
-                ? `Exhala lento · ${secondsLeft}s`
-                : '¡Sesión completada! +40 pts ✨';
-    return (<CardSurface tone="mint" radius="feature" padding={spacing.lg} style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.titleWrap}>
-          <Wind size={20} color={colors.primaryTeal}/>
-          <Typography variant="h2" color={colors.nightSlate}>
-            Respiración Guiada KAWSAY
-          </Typography>
-        </View>
-        <BadgePill label="+40 pts · 4s / 6s" tone="emerald"/>
-      </View>
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { DURACION_MS, FASE } from '../../hooks/useRespiracionGuiada.js';
+import { TituloFigma } from '../atoms/TituloFigma.jsx';
+import { TituloKawsay } from '../atoms/TituloKawsay.jsx';
+import { TextoFigma } from '../molecules/AccesoUI.jsx';
 
-      <Typography variant="caption" color={colors.mutedText}>
-        Completa 2 ciclos (Inhala 4s · Exhala 6s) para ganar +40 Puntos de Calma e iluminar &quot;Maestro del Respiro&quot;.
-      </Typography>
-
-      <View style={styles.stage}>
-        <Animated.View style={[
-            styles.outerCircle,
-            {
-                transform: [{ scale: scaleAnim }],
-                backgroundColor: phase === 'exhale' ? '#A7F3D0' : '#99F6E4',
-            },
-        ]}>
-          <View style={styles.innerCircle}>
-            <Typography variant="h3" color={colors.white} align="center">
-              {phase === 'inhale'
-            ? 'Inhala\n4s'
-            : phase === 'exhale'
-                ? 'Exhala\n6s'
-                : phase === 'done'
-                    ? '✨\n+40 pts'
-                    : 'Calma'}
-            </Typography>
-          </View>
-        </Animated.View>
-      </View>
-
-      <Typography variant="bodyBold" color={colors.primaryTeal} align="center">
-        {phaseLabel}
-      </Typography>
-
-      <Button label={phase === 'inhale' || phase === 'exhale'
-            ? `Respirando (Ciclo ${cycle + 1}/2)...`
-            : phase === 'done'
-                ? 'Repetir sesión (+40 pts)'
-                : 'Iniciar respiración 4s · 6s'} variant={phase === 'done' ? 'emerald' : 'primary'} disabled={phase === 'inhale' || phase === 'exhale'} onPress={startSession}/>
-    </CardSurface>);
+const LADO = 260;
+const CENTRO = LADO / 2;
+const RADIO = 60;
+/** Tamaño del círculo en cada marco de Figma, respecto al de "Respira". */
+const ESCALA = { [FASE.INICIO]: 1, [FASE.INHALA]: 64 / RADIO, [FASE.EXHALA]: 48.5 / RADIO, [FASE.COMPLETADA]: 43.5 / RADIO };
+const TEXTO = {
+    [FASE.INICIO]: ['Respira', 'A tu ritmo'],
+    [FASE.INHALA]: ['Inhala', '4 segundos'],
+    [FASE.EXHALA]: ['Exhala', '6 segundos'],
+    [FASE.COMPLETADA]: ['Rutina\ncompletada', null],
 };
+const ANILLOS = [0.45, 0.4, 0.32, 0.3, 0.22, 0.2, 0.14];
+
+/** Círculo de respiración de Figma: crece 4 s al inhalar, se recoge 6 s al exhalar y queda dorado al terminar. */
+export const BreathingGameCircle = ({ fase }) => {
+    const escala = useRef(new Animated.Value(ESCALA[FASE.INICIO])).current;
+    const completada = fase === FASE.COMPLETADA;
+    useEffect(() => {
+        const animacion = Animated.timing(escala, {
+            toValue: ESCALA[fase],
+            duration: DURACION_MS[fase] ?? 400,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: Platform.OS !== 'web',
+        });
+        animacion.start();
+        return () => animacion.stop();
+    }, [fase, escala]);
+
+    const [titulo, detalle] = TEXTO[fase];
+    const Titulo = completada ? TituloFigma : TituloKawsay;
+    return (
+        <View style={styles.escenario} accessible accessibilityLiveRegion="polite" accessibilityLabel={[titulo.replace('\n', ' '), detalle].filter(Boolean).join('. ')}>
+            <Animated.View style={[styles.circulo, { transform: [{ scale: escala }] }]}>
+                <Svg width={LADO} height={LADO}>
+                    <Defs>
+                        <RadialGradient id="brilloCalma" cx="50%" cy="50%" r="50%">
+                            <Stop offset="0.45" stopColor={completada ? '#F59E0B' : '#0F766E'} stopOpacity={completada ? 0.2 : 0.08} />
+                            <Stop offset={completada ? '1' : '0.6'} stopColor={completada ? '#F59E0B' : '#0F766E'} stopOpacity="0" />
+                        </RadialGradient>
+                    </Defs>
+                    <Circle cx={CENTRO} cy={CENTRO} r={CENTRO} fill="url(#brilloCalma)" />
+                    <Circle cx={CENTRO} cy={CENTRO} r={RADIO - 1.5} fill="#A0E7CD" />
+                    {ANILLOS.map((opacidad, i) => (
+                        <Circle key={opacidad} cx={CENTRO} cy={CENTRO} r={RADIO + i * 8.3} stroke={i % 2 ? '#10B981' : '#0F766E'} strokeOpacity={opacidad} strokeWidth={1} fill="none" />
+                    ))}
+                </Svg>
+            </Animated.View>
+            <Titulo color="#163C36" align="center" style={completada ? styles.tituloFinal : styles.titulo}>{titulo}</Titulo>
+            {detalle ? <TextoFigma talla={12} alto={16} fuerte color="#0F766E" align="center">{detalle}</TextoFigma> : null}
+        </View>
+    );
+};
+
 const styles = StyleSheet.create({
-    card: {
-        gap: spacing.md,
-    },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.sm,
-        flexWrap: 'wrap',
-    },
-    titleWrap: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    stage: {
-        height: 170,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    outerCircle: {
-        width: 124,
-        height: 124,
-        borderRadius: radii.pill,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    innerCircle: {
-        width: 84,
-        height: 84,
-        borderRadius: radii.pill,
-        backgroundColor: colors.primaryTeal,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
+    escenario: { width: LADO, height: LADO, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
+    circulo: { position: 'absolute', width: LADO, height: LADO },
+    titulo: { fontSize: 28, lineHeight: 36, marginTop: 1 },
+    tituloFinal: { fontSize: 16, lineHeight: 18, marginBottom: 10 },
 });

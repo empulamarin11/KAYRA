@@ -1,115 +1,127 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { MapPin, Pencil, Trash2 } from 'lucide-react-native';
-import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
-import { Button } from '../atoms/Button.jsx';
+import { Check, MapPin } from 'lucide-react-native';
+import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
 import { Typography } from '../atoms/Typography.jsx';
-import { BotonPrincipalAcceso, BotonSuave, CampoAcceso, FIGMA_ACCESO, TarjetaAcceso } from '../molecules/AccesoUI.jsx';
+import { BotonPrincipalAcceso, CampoAcceso, FIGMA_ACCESO } from '../molecules/AccesoUI.jsx';
+
 export const RADIO_MINIMO = 50;
 export const RADIO_MAXIMO = 10000;
-const NIVELES = [
-    { valor: 'safe', etiqueta: 'Segura', color: colors.vitalEmerald },
-    { valor: 'caution', etiqueta: 'Precaución', color: colors.warmAmber },
-    { valor: 'dangerous', etiqueta: 'Peligrosa', color: colors.empathyCoral },
-];
-const nivelDe = (valor) => NIVELES.find((n) => n.valor === valor) || NIVELES[1];
+/** Radios del Figma 07B · Nueva zona. */
+const RADIOS = [200, 400, 800];
+
+/** Tipos de zona. Sólo la peligrosa avisa a la familia: así lo hace el backend de Rikuy. */
+export const NIVELES_ZONA = Object.freeze([
+  { valor: 'safe', etiqueta: 'Segura', detalle: 'Casa, colegio', color: colors.vitalEmerald, fondo: colors.mintTint },
+  { valor: 'caution', etiqueta: 'Precaución', detalle: 'Solo en el mapa', color: colors.warmAmber, fondo: colors.amberTint },
+  { valor: 'dangerous', etiqueta: 'Peligrosa', detalle: 'Avisa a tu familia', color: colors.empathyCoral, fondo: colors.coralTint },
+]);
+export const nivelZona = (valor) => NIVELES_ZONA.find((n) => n.valor === valor) || NIVELES_ZONA[1];
+
 /**
- * Lista y formulario de geocercas. El borrador vive en la pantalla para que el mapa lo dibuje:
- * tocar el mapa cambia draft.latitude y draft.longitude.
+ * Formulario de la pantalla 07B · Nueva zona (Integrante 2). Cinco bloques: nombre, tipo, radio,
+ * centro y "Guardar zona". El centro es la ubicación de la pulsera en tiempo real (o el ya guardado al editar).
+ * @param {{zona?: object|null, posicionActual?: {latitud: number, longitud: number, etiqueta?: string}|null,
+ *   posicionEnVivo?: boolean, nombrePortadora?: string, guardando?: boolean, error?: string|null,
+ *   onGuardar: (zona: object) => void}} props
  */
-export const GeofenceEditorPanel = ({ zones, isDemo, draft, onChangeDraft, onSave, onDelete, onUseCurrentLocation, currentLocation, saving, error, }) => {
-    const [confirmando, setConfirmando] = useState(null);
-    const [avisoFormulario, setAvisoFormulario] = useState(null);
-    const editar = (cambios) => {
-        setAvisoFormulario(null);
-        onChangeDraft({ ...draft, ...cambios });
-    };
-    const abrir = (zona) => {
-        setConfirmando(null);
-        setAvisoFormulario(null);
-        onChangeDraft(zona);
-    };
-    const guardar = () => {
-        const radio = Number(draft.radius_meters);
-        if (!draft.name.trim())
-            return setAvisoFormulario('Escribe un nombre para la zona.');
-        if (!Number.isFinite(radio) || radio < RADIO_MINIMO || radio > RADIO_MAXIMO)
-            return setAvisoFormulario(`El radio debe estar entre ${RADIO_MINIMO} y ${RADIO_MAXIMO} metros.`);
-        return onSave({ ...draft, name: draft.name.trim(), radius_meters: radio });
-    };
-    return (<TarjetaAcceso>
-      <View style={{ gap: 2 }}>
-        <Typography variant="h2" color={FIGMA_ACCESO.textoFuerte}>Zonas guardadas</Typography>
-        <Typography variant="caption" color={FIGMA_ACCESO.textoSuave}>
-          {isDemo
-            ? 'Estas zonas son de demostración. Al guardar un cambio pasan a ser tuyas.'
-            : 'Zonas que tú marcaste como seguras o de riesgo.'}
-        </Typography>
+export const GeofenceEditorPanel = ({ zona = null, posicionActual = null, posicionEnVivo = false, nombrePortadora = 'Camila', guardando = false, error = null, onGuardar }) => {
+  const editando = Boolean(zona);
+  const [nombre, setNombre] = useState(zona?.name ?? '');
+  const [nivel, setNivel] = useState(zona?.risk_level ?? 'safe');
+  const [radio, setRadio] = useState(Number(zona?.radius_meters) || 400);
+  // Al editar se conserva el centro guardado salvo que la persona elija la ubicación actual.
+  const [usarActual, setUsarActual] = useState(!editando);
+  const [aviso, setAviso] = useState(null);
+
+  const radios = RADIOS.includes(radio) ? RADIOS : [...RADIOS, radio].sort((a, b) => a - b);
+  const centro = usarActual
+    ? (posicionActual ? { latitude: posicionActual.latitud, longitude: posicionActual.longitud } : null)
+    : { latitude: zona.latitude, longitude: zona.longitude };
+
+  const guardar = () => {
+    if (!nombre.trim()) return setAviso('Escribe un nombre para la zona.');
+    if (!centro) return setAviso(`Todavía no tenemos la ubicación de ${nombrePortadora}. Espera unos segundos.`);
+    if (radio < RADIO_MINIMO || radio > RADIO_MAXIMO) return setAviso(`El radio debe estar entre ${RADIO_MINIMO} y ${RADIO_MAXIMO} m.`);
+    setAviso(null);
+    return onGuardar({ ...(zona ?? { zone_id: null }), name: nombre.trim(), risk_level: nivel, radius_meters: radio, ...centro });
+  };
+
+  const OpcionCentro = ({ activo, titulo, detalle, onPress }) => (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: activo }} accessibilityLabel={`${titulo}. ${detalle}`} style={[styles.centro, activo && editando && styles.centroActivo]}>
+      <View style={styles.iconoCentro}><MapPin size={18} color={FIGMA_ACCESO.textoFuerte} /></View>
+      <View style={styles.flex}>
+        <Typography variant="bodyBold" color={FIGMA_ACCESO.textoFuerte}>{titulo}</Typography>
+        <Typography variant="caption" color={FIGMA_ACCESO.textoSuave} numberOfLines={1}>{detalle}</Typography>
+      </View>
+      {activo && editando ? <Check size={18} color={FIGMA_ACCESO.acento} /> : null}
+    </Pressable>
+  );
+
+  const detalleActual = posicionActual
+    ? `${posicionActual.etiqueta || `${posicionActual.latitud.toFixed(5)}, ${posicionActual.longitud.toFixed(5)}`} · ${posicionEnVivo ? 'en vivo' : 'punto de prueba'}`
+    : 'Buscando ubicación…';
+
+  return (
+    <View style={styles.raiz}>
+      <CampoAcceso etiqueta="Nombre de la zona" value={nombre} onChangeText={(texto) => { setAviso(null); setNombre(texto); }} placeholder="Ej. Parque La Carolina" maxLength={80} />
+
+      <View style={styles.grupo}>
+        <Typography variant="body" color={FIGMA_ACCESO.textoSuave}>Tipo de zona</Typography>
+        <View style={styles.fila} accessibilityRole="radiogroup">
+          {NIVELES_ZONA.map((opcion) => {
+            const activo = nivel === opcion.valor;
+            return (
+              <Pressable key={opcion.valor} onPress={() => setNivel(opcion.valor)} accessibilityRole="radio" accessibilityState={{ checked: activo }} accessibilityLabel={`${opcion.etiqueta}. ${opcion.detalle}`}
+                style={[styles.tipo, activo && { borderColor: opcion.color, backgroundColor: opcion.fondo }]}>
+                <View style={styles.filaTipo}>
+                  <View style={[styles.punto, { backgroundColor: opcion.color }]} />
+                  <Typography variant="bodyBold" color={FIGMA_ACCESO.textoFuerte} numberOfLines={1} style={styles.flex}>{opcion.etiqueta}</Typography>
+                </View>
+                <Typography variant="micro" color={FIGMA_ACCESO.textoSuave} numberOfLines={1}>{opcion.detalle}</Typography>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      {draft ? (<View style={styles.form}>
-          <CampoAcceso etiqueta="Nombre de la zona" value={draft.name} onChangeText={(name) => editar({ name })} placeholder="Ej. Casa de la abuela" maxLength={80}/>
-          <View style={styles.levels} accessibilityRole="radiogroup">
-            {NIVELES.map((nivel) => {
-                const activo = draft.risk_level === nivel.valor;
-                return (<Pressable key={nivel.valor} accessibilityRole="radio" accessibilityState={{ checked: activo }} accessibilityLabel={nivel.etiqueta} onPress={() => editar({ risk_level: nivel.valor })} style={[styles.level, activo && { borderColor: nivel.color, backgroundColor: colors.canvasBg }]}>
-                  <View style={[styles.dot, { backgroundColor: nivel.color }]}/>
-                  <Typography variant="caption" color={FIGMA_ACCESO.textoFuerte}>{nivel.etiqueta}</Typography>
-                </Pressable>);
-            })}
-          </View>
-          <CampoAcceso etiqueta="Radio en metros" value={String(draft.radius_meters)} onChangeText={(texto) => editar({ radius_meters: texto.replace(/\D/g, '') })} keyboardType="number-pad" maxLength={5}/>
-          <View style={styles.location}>
-            <MapPin size={16} color={colors.primaryTeal}/>
-            <Typography variant="caption" color={FIGMA_ACCESO.textoSuave} style={{ flex: 1 }}>
-              Toca el mapa para mover el centro. Ahora: {draft.latitude.toFixed(5)}, {draft.longitude.toFixed(5)}
-            </Typography>
-          </View>
-          {currentLocation ? (<BotonSuave etiqueta="Usar mi última ubicación" onPress={onUseCurrentLocation}/>) : null}
-          {avisoFormulario || error ? (<Typography variant="caption" color={colors.empathyCoral} accessibilityLiveRegion="assertive">{avisoFormulario || error}</Typography>) : null}
-          <View style={styles.actions}>
-            <BotonSuave etiqueta="Cancelar" deshabilitado={saving} onPress={() => abrir(null)} style={{ flex: 1 }}/>
-            <View style={{ flex: 1 }}><BotonPrincipalAcceso etiqueta="Guardar zona" cargando={saving} onPress={guardar}/></View>
-          </View>
-        </View>) : (<>
-          {zones.length === 0 ? (<Typography variant="body" color={FIGMA_ACCESO.textoSuave}>Todavía no tienes zonas configuradas.</Typography>) : null}
-          {zones.map((zona) => (<View key={zona.zone_id} style={styles.zone}>
-              <View style={styles.zoneRow}>
-                <View style={[styles.dot, { backgroundColor: nivelDe(zona.risk_level).color }]}/>
-                <View style={{ flex: 1 }}>
-                  <Typography variant="bodyBold" color={FIGMA_ACCESO.textoFuerte}>{zona.name}</Typography>
-                  <Typography variant="caption" color={FIGMA_ACCESO.textoSuave}>
-                    {nivelDe(zona.risk_level).etiqueta} · {zona.radius_meters} m
-                  </Typography>
-                </View>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Editar ${zona.name}`} onPress={() => abrir(zona)} style={styles.iconButton}>
-                  <Pencil size={18} color={colors.primaryTeal}/>
-                </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Eliminar ${zona.name}`} onPress={() => setConfirmando(zona.zone_id)} style={styles.iconButton}>
-                  <Trash2 size={18} color={colors.empathyCoral}/>
-                </Pressable>
-              </View>
-              {confirmando === zona.zone_id ? (<View style={styles.actions}>
-                  <BotonSuave etiqueta="Conservar" deshabilitado={saving} onPress={() => setConfirmando(null)} style={{ flex: 1 }}/>
-                  <Button label="Sí, eliminar" variant="coral" loading={saving} onPress={() => onDelete(zona)} style={{ flex: 1 }}/>
-                </View>) : null}
-            </View>))}
-          {error ? (<Typography variant="caption" color={colors.empathyCoral} accessibilityLiveRegion="assertive">{error}</Typography>) : null}
-          <BotonPrincipalAcceso etiqueta="Agregar zona" onPress={() => {
-                setConfirmando(null);
-                onChangeDraft({ zone_id: null, name: '', risk_level: 'safe', radius_meters: 300, latitude: currentLocation?.latitude ?? zones[0]?.latitude ?? -0.1807, longitude: currentLocation?.longitude ?? zones[0]?.longitude ?? -78.4678 });
-            }}/>
-        </>)}
-    </TarjetaAcceso>);
+      <View style={styles.grupo}>
+        <Typography variant="body" color={FIGMA_ACCESO.textoSuave}>Radio de la zona</Typography>
+        <View style={styles.fila} accessibilityRole="radiogroup">
+          {radios.map((metros) => {
+            const activo = radio === metros;
+            return (
+              <Pressable key={metros} onPress={() => setRadio(metros)} accessibilityRole="radio" accessibilityState={{ checked: activo }} accessibilityLabel={`${metros} metros`} style={[styles.radio, activo && styles.radioActivo]}>
+                <Typography variant="bodyBold" color={activo ? colors.white : FIGMA_ACCESO.textoFuerte}>{`${metros} m`}</Typography>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={styles.grupo} accessibilityRole="radiogroup">
+        <Typography variant="body" color={FIGMA_ACCESO.textoSuave}>Centro de la zona</Typography>
+        {editando ? <OpcionCentro activo={!usarActual} titulo="Centro guardado" detalle={`${zona.latitude.toFixed(5)}, ${zona.longitude.toFixed(5)}`} onPress={() => setUsarActual(false)} /> : null}
+        <OpcionCentro activo={usarActual} titulo={`Ubicación actual de ${nombrePortadora}`} detalle={detalleActual} onPress={() => setUsarActual(true)} />
+      </View>
+
+      {aviso || error ? <Typography variant="caption" color={colors.empathyCoral} accessibilityLiveRegion="assertive">{aviso || error}</Typography> : null}
+      <BotonPrincipalAcceso etiqueta="✓  Guardar zona" cargando={guardando} onPress={guardar} />
+    </View>
+  );
 };
+
 const styles = StyleSheet.create({
-    form: { gap: spacing.md },
-    levels: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-    level: { flexGrow: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, borderRadius: radii.miniCard, borderWidth: 2, borderColor: colors.borderLight },
-    dot: { width: 10, height: 10, borderRadius: 5 },
-    location: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    actions: { flexDirection: 'row', gap: spacing.sm },
-    zone: { gap: spacing.sm, paddingVertical: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-    zoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  raiz: { gap: spacing.lg },
+  grupo: { gap: spacing.sm },
+  fila: { flexDirection: 'row', gap: spacing.sm },
+  flex: { flex: 1 },
+  tipo: { flex: 1, minHeight: 60, gap: 2, padding: spacing.sm, borderRadius: 16, borderWidth: 1.5, borderColor: FIGMA_ACCESO.borde, backgroundColor: colors.white },
+  filaTipo: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  punto: { width: 9, height: 9, borderRadius: 5 },
+  radio: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: FIGMA_ACCESO.borde, backgroundColor: colors.white },
+  radioActivo: { backgroundColor: FIGMA_ACCESO.acento, borderColor: FIGMA_ACCESO.acento },
+  centro: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: 18, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.white },
+  centroActivo: { borderColor: FIGMA_ACCESO.acento },
+  iconoCentro: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: FIGMA_ACCESO.menta },
 });

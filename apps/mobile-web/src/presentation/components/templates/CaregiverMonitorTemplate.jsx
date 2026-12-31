@@ -6,27 +6,31 @@ import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js'
 import { Typography } from '../atoms/Typography.jsx';
 import { AlertBanner } from '../molecules/AlertBanner.jsx';
 import { RoleSwitchPill } from '../molecules/RoleSwitchPill.jsx';
-import { BottomNavigationBar } from '../organisms/BottomNavigationBar.jsx';
+import { NavegacionFamiliar } from '../organisms/NavegacionFamiliar.jsx';
 import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLauncher.jsx';
 /**
  * Plantilla Cuidadora que presenta B1 Inicio/Guía en modo inmersivo y ubica el
  * lanzador Okey KAYRA en el encabezado de las demás rutas; recibe la navegación y dispara sus eventos.
+ * encabezadoPropio: en el teléfono, la pantalla dibuja su encabezado, sus avisos y su desplazamiento (Figma "Solicitudes y avisos").
  */
-export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, immersive = false, showAssistantLauncher = true, }) => {
+export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitchRole, children, immersive = false, showAssistantLauncher = true, encabezadoPropio = false, showTopUtility = true, }) => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isMobile = format === '9:16';
+    const pantallaCompleta = encabezadoPropio && isMobile;
+    const conMenuInferior = isMobile && !immersive;
+    const bordes = ['left', 'right', !pantallaCompleta && 'top', !conMenuInferior && 'bottom'].filter(Boolean);
     const banner = useKayraStore((s) => s.banner);
     const setBanner = useKayraStore((s) => s.setBanner);
     const setSimulatorOpen = useKayraStore((s) => s.setSimulatorDrawerOpen);
     const caregiverId = useKayraStore((s) => s.snapshot.caregiver.unique_id);
-    return (<SafeAreaView style={styles.safe}>
+    return (<SafeAreaView edges={bordes} style={styles.safe}>
       <View style={styles.root}>
         {!isMobile && !immersive ? (<ResponsiveSidebarNav tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} role="caregiver" uniqueId={caregiverId} onSwitchRole={onSwitchRole} onOpenSimulator={() => setSimulatorOpen(true)}/>) : null}
 
         <View style={styles.mainColumn}>
-          {!immersive ? (
+          {!immersive && !pantallaCompleta && showTopUtility ? (
             <View style={styles.topUtility}>
               <View style={styles.topUtilityRow}>
                 <Pressable onPress={() => setSimulatorOpen(true)} style={styles.simPill}>
@@ -44,7 +48,7 @@ export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitc
             </View>
           ) : null}
 
-          {immersive ? (
+          {immersive || pantallaCompleta ? (
             <View style={styles.immersiveContent}>{children}</View>
           ) : (
             <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -58,7 +62,7 @@ export const CaregiverMonitorTemplate = ({ tabs, activeTab, onSelectTab, onSwitc
             </ScrollView>
           )}
 
-          {isMobile && !immersive ? (<BottomNavigationBar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab}/>) : null}
+          {conMenuInferior ? (<NavegacionFamiliar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab}/>) : null}
         </View>
       </View>
     </SafeAreaView>);

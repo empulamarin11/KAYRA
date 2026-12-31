@@ -26,13 +26,15 @@ async def create_care_request(
     body: CareRequestCreate,
     uc: CommunicationUseCases = Depends(get_communication_uc),
 ):
-    class CareRequestCreate(BaseModel):
-        carrier_id: str = "RKY-7429"
-    request_type: CareRequestType
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    location_label: Optional[str] = None
-    note: Optional[str] = None
+    return await uc.send_care_request(
+        carrier_id=body.carrier_id,
+        request_type=body.request_type,
+        latitude=body.latitude,
+        longitude=body.longitude,
+        location_label=body.location_label,
+        note=body.note,
+    )
+
 
 @router.patch("/care-requests/{request_id}")
 async def update_care_request(

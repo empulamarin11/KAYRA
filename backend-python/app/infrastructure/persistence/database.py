@@ -67,8 +67,17 @@ class Base(DeclarativeBase):
 
 
 async def init_db() -> None:
+
     from sqlalchemy import text
     from app.infrastructure.persistence import models  # noqa: F401
+
+    # Registra todas las tablas en Base antes de crearlas (no depende del orden de imports de main.py).
+    from app.infrastructure.persistence import (  # noqa: F401
+        identity_preferences_sqlite,
+        models,
+        safety_experience_models,
+        support_contacts_sqlite,
+    )
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

@@ -49,6 +49,13 @@ class AlertaCaidaDetectada(EventoSafety):
 
 
 @dataclass(frozen=True, kw_only=True)
+class AlertaCaidaCancelada(EventoSafety):
+    """La Portadora confirmó "Estoy bien": la alerta de caída se cierra y la familia se tranquiliza."""
+    tipo: ClassVar[str] = "AlertaCaidaCancelada"
+    alerta_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class AlertaGeocercaActivada(EventoSafety):
     tipo: ClassVar[str] = "AlertaGeocercaActivada"
     alerta_id: str

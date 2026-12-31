@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ChevronLeft } from 'lucide-react-native';
 import { BotonClaro } from '../atoms/BotonClaro.jsx';
+import { IconoAtras } from '../atoms/IconosFigma.jsx';
 import { Typography } from '../atoms/Typography.jsx';
 
 /**
@@ -13,7 +13,7 @@ export const EncabezadoPasos = ({ paso, total = 3, onVolver }) => (
   <View style={styles.raiz}>
     <View style={styles.fila}>
       <BotonClaro etiqueta="Volver al paso anterior" onPress={onVolver} estilo={styles.botonAtras}>
-        <ChevronLeft size={20} color="#0F766E" strokeWidth={2.6} />
+        <IconoAtras color="#0F766E" />
       </BotonClaro>
       <Typography variant="micro" color="#0F766E" style={styles.migas}>
         {`Configuración  /  Paso ${paso}/${total}`}
@@ -29,24 +29,27 @@ export const EncabezadoPasos = ({ paso, total = 3, onVolver }) => (
 
 const styles = StyleSheet.create({
   raiz: {
-    gap: 10,
+    marginHorizontal: 4,
   },
   fila: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 14,
   },
   botonAtras: {
     width: 44,
     height: 52,
+    paddingTop: 2.5,
   },
   migas: {
+    marginTop: 12,
     fontSize: 11,
     lineHeight: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: 'normal',
   },
   progreso: {
     flexDirection: 'row',
+    marginTop: 10,
     gap: 6,
   },
   barra: {

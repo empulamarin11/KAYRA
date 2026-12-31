@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Check, ChevronLeft } from 'lucide-react-native';
 import { errorNombre } from '../../../domain/identity/validacionesAcceso.js';
@@ -39,6 +39,7 @@ const Campo = (props) => (
 
 export const RegisterFlowScreen = () => {
   const router = useRouter();
+  useWindowDimensions();
 
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
@@ -77,6 +78,18 @@ export const RegisterFlowScreen = () => {
     }, 350);
     return () => clearTimeout(timer);
   }, [usuario]);
+
+  const formularioCompleto =
+      nombre.trim().length >= 2 &&
+      apellido.trim().length >= 2 &&
+      usuario.trim().length >= 3 &&
+      estadoUsuario !== 'ocupado' &&
+      cedula.trim().length >= 6 &&
+      celular.trim().length >= 7 &&
+      password.length >= 8 &&
+      aceptaLopdp;
+
+  const puedeEnviar = formularioCompleto && !ocupado;
 
   const crearCuenta = async () => {
     if (!puedeEnviar) {
@@ -124,20 +137,8 @@ export const RegisterFlowScreen = () => {
       setOcupado(false);
     }
   };
-  const formularioCompleto =
-      nombre.trim().length >= 2 &&
-      apellido.trim().length >= 2 &&
-      usuario.trim().length >= 3 &&
-      estadoUsuario !== 'ocupado' &&
-      cedula.trim().length >= 6 &&
-      celular.trim().length >= 7 &&
-      password.length >= 8 &&
-      aceptaLopdp;
 
-  const puedeEnviar = formularioCompleto && !ocupado;
   return (
-
-
       <AuthOnboardingTemplate fondo={<FondoAcceso />} centrado={false}>
         <Pressable
             onPress={() => router.replace('/')}

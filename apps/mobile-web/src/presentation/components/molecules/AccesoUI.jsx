@@ -14,11 +14,18 @@ export const FIGMA_ACCESO = Object.freeze({
     acento: '#0F766E',
     acentoOscuro: '#115E59',
     tarjetaCrema: '#FFFCF5',
-    tarjetaDurazno: '#FCEFDC',
+    tarjetaDurazno: '#FAF0DC',
     menta: '#E8F3EC',
     campo: '#F2F7F6',
     borde: '#D9E8E3',
 });
+
+const FUENTE = Object.freeze({ normal: 'Inter_400Regular', fuerte: 'Inter_600SemiBold' });
+
+/** Texto con la medida exacta de Figma. alto: alto de línea; fuerte: seminegrita. */
+export const TextoFigma = ({ talla = 16, alto = 20, fuerte = false, color = FIGMA_ACCESO.textoSuave, style, ...props }) => (
+    <Typography color={color} style={[{ fontSize: talla, lineHeight: alto, fontFamily: fuerte ? FUENTE.fuerte : FUENTE.normal, fontWeight: 'normal', includeFontPadding: false, letterSpacing: fuerte ? -0.03 : -0.045 }, style]} {...props} />
+);
 
 export const BotonAtras = ({ etiqueta, onPress }) => (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etiqueta} style={({ pressed }) => [styles.atras, pressed && styles.presionado]}>
@@ -150,11 +157,7 @@ const styles = StyleSheet.create({
         padding: 18,
         borderRadius: 24,
         backgroundColor: FIGMA_ACCESO.tarjetaCrema,
-        shadowColor: '#0F766E',
-        shadowOpacity: 0.1,
-        shadowRadius: 14,
-        shadowOffset: { width: 0, height: 10 },
-        elevation: 4,
+        boxShadow: '0px 10px 28px rgba(15, 118, 110, 0.1)',
     },
     durazno: { backgroundColor: FIGMA_ACCESO.tarjetaDurazno },
     grupoCampo: { gap: spacing.xs },
