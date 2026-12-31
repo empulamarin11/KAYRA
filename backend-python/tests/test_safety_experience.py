@@ -467,3 +467,21 @@ def test_publicador_avisa_tambien_a_la_cuidadora_vinculada(monkeypatch):
     assert enviados[0]["caregiver_id"] == "FAM-3018"
     # Sin vínculo, el aviso igual llega a la Portadora.
     assert enviados[1]["caregiver_id"] is None and enviados[1]["carrier_id"] == "RKY-0001"
+
+
+def test_estoy_bien_cierra_la_alerta_de_caida_y_avisa_a_la_familia(api):
+    api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "C-1", "accel_magnitude_g": 3.2, "fall_confirmed": True})
+    assert [a["tipo"] for a in api.get("/rikuy/capsulas/RKY-7429").json()["alertas_abiertas"]] == ["caida"]
+
+    respuesta = api.post("/rikuy/capsulas/RKY-7429/caida/cancelar").json()
+    assert respuesta["cancelada"] is True and respuesta["alerta_id"]
+    assert respuesta["capsula"]["alertas_abiertas"] == []
+    assert api.publicador.ultimo("AlertaCaidaCancelada").alerta_id == respuesta["alerta_id"]
+    # Persistido: una nueva consulta ya no la ve abierta.
+    assert api.get("/rikuy/capsulas/RKY-7429").json()["alertas_abiertas"] == []
+
+    # Sin caída abierta no inventa nada.
+    otra = api.post("/rikuy/capsulas/RKY-7429/caida/cancelar").json()
+    assert otra["cancelada"] is False
+    assert api.publicador.tipos.count("AlertaCaidaCancelada") == 1
+    assert api.post("/rikuy/capsulas/NO-EXISTE/caida/cancelar").status_code == 404
