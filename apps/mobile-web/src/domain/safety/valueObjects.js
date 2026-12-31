@@ -24,6 +24,7 @@ export const TIPO_ALERTA = Object.freeze({
   GEOCERCA: 'geocerca',
   SIN_SENAL: 'sin_senal',
   SENAL_RESTAURADA: 'senal_restaurada',
+  CAIDA_CANCELADA: 'caida_cancelada',
 });
 
 export const ESTADO_CONTINUIDAD = Object.freeze({
