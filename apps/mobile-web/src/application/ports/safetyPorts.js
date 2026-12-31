@@ -25,6 +25,12 @@ export class RikuyRepositoryPort {
    * @returns {Promise<{cancelada: boolean, alertaId: string|null}>} cancelada=false si no había alerta o no hay conexión.
    */
   async cancelarCaida() { noImplementado('RikuyRepositoryPort', 'cancelarCaida'); }
+
+  /**
+   * Portadora que cuida una Cuidadora con cuenta nueva (vínculo activo por código KRY-…).
+   * @returns {Promise<{id: string, nombre: string}|null>} la Portadora, o null si no hay vínculo o no hay conexión.
+   */
+  async buscarPortadoraVinculada() { noImplementado('RikuyRepositoryPort', 'buscarPortadoraVinculada'); }
 }
 
 export class AlertasRikuyPort {
