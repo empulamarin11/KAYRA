@@ -207,12 +207,17 @@ class LinkInvitationModel(Base):
     __tablename__ = "link_invitations"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    inviter_user_id: Mapped[str] = mapped_column(String(36), index=True)
-    code: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    inviter_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    invitee_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    code: Mapped[str] = mapped_column(String(24), index=True)
     status: Mapped[str] = mapped_column(String(24), default="PENDING")
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class CareLinkModel(Base):
     __tablename__ = "care_links"
@@ -281,7 +286,7 @@ class LopdpConsentRecordModel(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
-EMBEDDING_DIM = 768
+EMBEDDING_DIM = 3072
 
 class VoiceSessionModel(Base):
     __tablename__ = "voice_sessions"
