@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Check } from 'lucide-react-native';
 import { errorNombre } from '../../../domain/identity/validacionesAcceso.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
+import { useEscalaFigma } from '../../components/atoms/MarcoFigma.jsx';
 import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
 import { BotonDegradado } from '../../components/atoms/BotonDegradado.jsx';
 import { InterruptorKayra } from '../../components/atoms/InterruptorKayra.jsx';
@@ -59,7 +60,7 @@ const Titulos = ({ titulo, subtitulo }) => (
 export const RegisterFlowScreen = () => {
   const router = useRouter();
   const registerAccount = useKayraStore((s) => s.registerAccount);
-  const { width } = useWindowDimensions();
+  const width = useWindowDimensions().width / useEscalaFigma();
 
   const [paso, setPaso] = useState(1);
   const [nombre, setNombre] = useState('');

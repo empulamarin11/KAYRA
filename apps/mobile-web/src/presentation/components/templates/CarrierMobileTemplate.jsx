@@ -5,9 +5,13 @@ import { colors, getViewportFormat, spacing } from '../../../infrastructure/them
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { AlertBanner } from '../molecules/AlertBanner.jsx';
 import { AsistenteOkeyKayraLauncher } from '../molecules/AsistenteOkeyKayraLauncher.jsx';
-import { BottomNavigationBar } from '../organisms/BottomNavigationBar.jsx';
+import { NavegacionFamiliar } from '../organisms/NavegacionFamiliar.jsx';
 import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 
+/**
+ * Plantilla de la portadora.
+ * encabezadoPropio: en el teléfono, la pantalla dibuja su encabezado, sus avisos y su desplazamiento (Figma "Mi ruta segura").
+ */
 export const CarrierMobileTemplate = ({
                                           tabs,
                                           activeTab,
@@ -16,17 +20,22 @@ export const CarrierMobileTemplate = ({
                                           children,
                                           immersive = false,
                                           showAssistantLauncher = true,
+                                          encabezadoPropio = false,
+                                          fondoMenu,
                                       }) => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isMobile = format === '9:16';
+    const pantallaCompleta = encabezadoPropio && isMobile;
+    const conMenuInferior = isMobile && !immersive;
+    const bordes = ['left', 'right', !pantallaCompleta && 'top', !conMenuInferior && 'bottom'].filter(Boolean);
     const banner = useKayraStore((s) => s.banner);
     const setBanner = useKayraStore((s) => s.setBanner);
     const setSimulatorOpen = useKayraStore((s) => s.setSimulatorDrawerOpen);
     const carrierId = useKayraStore((s) => s.snapshot.carrier.unique_id);
 
     return (
-        <SafeAreaView style={styles.safe}>
+        <SafeAreaView edges={bordes} style={styles.safe}>
             <View style={styles.root}>
                 {!isMobile && !immersive ? (
                     <ResponsiveSidebarNav
@@ -41,7 +50,7 @@ export const CarrierMobileTemplate = ({
                 ) : null}
 
                 <View style={styles.mainColumn}>
-                    {!immersive && showAssistantLauncher ? (
+                    {!immersive && !pantallaCompleta && showAssistantLauncher ? (
                         <View style={styles.topUtility}>
                             <View style={styles.topUtilityRow}>
                                 <AsistenteOkeyKayraLauncher
@@ -52,7 +61,7 @@ export const CarrierMobileTemplate = ({
                         </View>
                     ) : null}
 
-                    {immersive ? (
+                    {immersive || pantallaCompleta ? (
                         <View style={styles.immersiveContent}>{children}</View>
                     ) : (
                         <ScrollView
@@ -80,8 +89,8 @@ export const CarrierMobileTemplate = ({
                         </ScrollView>
                     )}
 
-                    {isMobile && !immersive ? (
-                        <BottomNavigationBar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} />
+                    {conMenuInferior ? (
+                        <NavegacionFamiliar tabs={tabs} activeKey={activeTab} onSelect={onSelectTab} fondo={fondoMenu} />
                     ) : null}
                 </View>
             </View>

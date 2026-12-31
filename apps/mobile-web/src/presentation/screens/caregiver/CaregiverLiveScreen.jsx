@@ -10,11 +10,13 @@ import { Typography } from '../../components/atoms/Typography.jsx';
 import { HeaderGreeting } from '../../components/molecules/HeaderGreeting.jsx';
 import { IdSyncBadge } from '../../components/molecules/IdSyncBadge.jsx';
 import { InteractiveGeoMap } from '../../components/organisms/InteractiveGeoMap.jsx';
+import { useGeofences } from '../../hooks/useGeofences.js';
 export const CaregiverLiveScreen = () => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isWide = format !== '9:16';
     const snapshot = useKayraStore((s) => s.snapshot);
+    const { zonas } = useGeofences(snapshot.carrier.unique_id);
     const sendAffectionTouch = useKayraStore((s) => s.sendAffectionTouch);
     const [touchSentPulse, setTouchSentPulse] = useState(false);
     const handleTouch = async () => {
@@ -30,7 +32,7 @@ export const CaregiverLiveScreen = () => {
 
       <View style={[styles.columns, isWide && styles.columnsWide]}>
         <View style={[styles.col, isWide && { flex: 1.25 }]}>
-          <InteractiveGeoMap telemetry={snapshot.telemetry} geofences={snapshot.geofences} watchdogStatus={snapshot.watchdog.status} carrierName={snapshot.carrier.full_name}/>
+          <InteractiveGeoMap telemetry={snapshot.telemetry} geofences={zonas} watchdogStatus={snapshot.watchdog.status} carrierName={snapshot.carrier.full_name}/>
         </View>
 
         <View style={[styles.col, isWide && { flex: 0.9 }]}>

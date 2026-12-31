@@ -22,7 +22,7 @@ export const GeofencesScreen = () => {
     };
 
     return (
-        <PantallaAtmosfera id="atmosferaZonas" titulo="Mis zonas" subtitulo="Lugares seguros y de precaución" volverA="Mi pulsera" onVolver={() => router.replace('/(carrier)/hardware')}>
+        <PantallaAtmosfera id="atmosferaZonas" titulo="Mis zonas" subtitulo="Lugares seguros y de precaución" volverA="Mi ruta segura" onVolver={() => router.replace('/(carrier)/route')}>
             <InteractiveGeoMap
                 telemetry={telemetry}
                 geofences={zonas}
