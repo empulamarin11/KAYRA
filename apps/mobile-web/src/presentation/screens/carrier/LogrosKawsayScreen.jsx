@@ -7,12 +7,14 @@ import { TituloFigma } from '../../components/atoms/TituloFigma.jsx';
 import { TituloKawsay } from '../../components/atoms/TituloKawsay.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { TextoFigma } from '../../components/molecules/AccesoUI.jsx';
+import { AvisoRetornoAsistente } from '../../components/molecules/AvisoRetornoAsistente.jsx';
 import { BadgeMedalItem } from '../../components/molecules/BadgeMedalItem.jsx';
 import { BotonKawsay } from '../../components/molecules/BotonKawsay.jsx';
 import { StreakPointsCounter } from '../../components/molecules/StreakPointsCounter.jsx';
 import { WeeklyRewardChest } from '../../components/organisms/WeeklyRewardChest.jsx';
 import { KAWSAY, PantallaKawsay } from '../../components/templates/PantallaKawsay.jsx';
 import { useExperienciaKawsay } from '../../hooks/useExperienciaKawsay.js';
+import { useRetornoAsistente } from '../../hooks/useRetornoAsistente.js';
 
 const TEXTO_CUPON = {
     [ESTADO_CUPON.BLOQUEADO]: ['2×1 en helado / cine', 'Disponible al abrir el cofre'],
@@ -26,15 +28,18 @@ export const LogrosKawsayScreen = () => {
     const openWeeklyChest = useKayraStore((s) => s.openWeeklyChest);
     const setBanner = useKayraStore((s) => s.setBanner);
     const { progreso, insignias, cofre, cupon } = useExperienciaKawsay();
+    const retorno = useRetornoAsistente();
     const bloqueado = cupon.estado === ESTADO_CUPON.BLOQUEADO;
     const [titulo, detalle] = TEXTO_CUPON[cupon.estado];
     const abrirCofre = () => {
-        openWeeklyChest();
+        const pendiente = openWeeklyChest();
         setBanner(null);
+        void Promise.resolve(pendiente).finally(() => retorno.programar('chest'));
     };
 
     return (
         <PantallaKawsay titulo="Mis logros y recompensas" tallaTitulo={20} debajo={<BotonKawsay etiqueta="Ver los retos de hoy" onPress={() => router.push('/(carrier)/challenges')} />}>
+            {retorno.activo ? <AvisoRetornoAsistente onVolver={retorno.volver} /> : null}
             <View style={styles.puntos}><StreakPointsCounter points={progreso.calm_points} goal={progreso.weekly_goal} streakDays={progreso.streak_days} /></View>
             <WeeklyRewardChest estado={cofre} goal={progreso.weekly_goal} onOpenChest={abrirCofre} />
 
@@ -60,7 +65,7 @@ export const LogrosKawsayScreen = () => {
                 {bloqueado ? null : <TextoFigma talla={22} alto={26} fuerte color={KAWSAY.ambarTexto}>›</TextoFigma>}
             </Pressable>
 
-            <BotonKawsay etiqueta="‹  Volver" talla={18} onPress={() => router.replace('/(carrier)/kawsay')} estilo={styles.volver} />
+            <BotonKawsay etiqueta="‹  Volver" talla={18} onPress={() => router.replace({ pathname: '/(carrier)/kawsay', params: retorno.params })} estilo={styles.volver} />
         </PantallaKawsay>
     );
 };

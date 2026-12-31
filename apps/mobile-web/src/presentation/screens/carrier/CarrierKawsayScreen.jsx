@@ -9,6 +9,7 @@ import { IconoTrofeo } from '../../components/atoms/IconosKawsay.jsx';
 import { TituloFigma } from '../../components/atoms/TituloFigma.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { TextoFigma } from '../../components/molecules/AccesoUI.jsx';
+import { AvisoRetornoAsistente } from '../../components/molecules/AvisoRetornoAsistente.jsx';
 import { BotonKawsay } from '../../components/molecules/BotonKawsay.jsx';
 import { BehavioralBaselineCard } from '../../components/organisms/BehavioralBaselineCard.jsx';
 import { BreathingGameCircle } from '../../components/organisms/BreathingGameCircle.jsx';
@@ -16,6 +17,7 @@ import { CheckInKawsay } from '../../components/organisms/CheckInKawsay.jsx';
 import { KAWSAY, PantallaKawsay } from '../../components/templates/PantallaKawsay.jsx';
 import { useExperienciaKawsay } from '../../hooks/useExperienciaKawsay.js';
 import { FASE, useRespiracionGuiada } from '../../hooks/useRespiracionGuiada.js';
+import { useRetornoAsistente } from '../../hooks/useRetornoAsistente.js';
 
 /**
  * A3 · Mi Calma (Figma 1:1906) y su rutina: Inhalar (1:2009), Exhalar (16:884) y Rutina completada (16:970).
@@ -33,19 +35,23 @@ export const CarrierKawsayScreen = ({ empezarRespirando = false }) => {
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const setBanner = useKayraStore((s) => s.setBanner);
     const { retos } = useExperienciaKawsay();
+    const retorno = useRetornoAsistente();
     // La pantalla ya muestra el resultado: sin esto, el aviso del store aparecería repetido en la siguiente.
     const sinAviso = (accion) => {
         const pendiente = accion();
         setBanner(null);
         return pendiente;
     };
-    const { fase, iniciar, salir } = useRespiracionGuiada(() => sinAviso(completeBreathing), { empezar: empezarRespirando });
+    const terminarRutina = () => {
+        void Promise.resolve(sinAviso(completeBreathing)).finally(() => retorno.programar('breathing'));
+    };
+    const { fase, iniciar, salir } = useRespiracionGuiada(terminarRutina, { empezar: empezarRespirando });
 
     const cambiarRol = async () => {
         await switchRoleView('caregiver');
         router.replace('/(caregiver)');
     };
-    const verLogros = () => router.push('/(carrier)/kawsay?vista=logros');
+    const verLogros = () => router.push({ pathname: '/(carrier)/kawsay', params: { ...retorno.params, vista: 'logros' } });
     const enInicio = fase === FASE.INICIO;
     const completada = fase === FASE.COMPLETADA;
     const checkInHecho = retos.some((r) => r.id === 'check-in' && r.completado);
@@ -60,6 +66,7 @@ export const CarrierKawsayScreen = ({ empezarRespirando = false }) => {
 
     return (
         <PantallaKawsay titulo="Kawsay · Mi Calma" onCambiarRol={cambiarRol} debajo={debajo}>
+            {enInicio && retorno.activo ? <AvisoRetornoAsistente onVolver={retorno.volver} /> : null}
             {enInicio && hayAviso ? (
                 <Pressable onPress={() => router.push('/(carrier)/wellness-alert')} accessibilityRole="button" style={({ pressed }) => [styles.aviso, pressed && styles.presionado]}>
                     <View style={styles.flex}>

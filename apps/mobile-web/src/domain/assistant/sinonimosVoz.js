@@ -141,6 +141,8 @@ export const BIBLIOTECA_SINONIMOS_VOZ = Object.freeze({
       'avisar circulo',
       'enviar aviso',
       'mandar aviso',
+      'quiero llamarla',
+      'llamar a mi hija',
     ]),
     palabrasClave: Object.freeze([
       'avisar',
@@ -150,6 +152,8 @@ export const BIBLIOTECA_SINONIMOS_VOZ = Object.freeze({
       'llamar',
       'llama',
       'llamala',
+      'llamarla',
+      'llamale',
       'llamada',
       'ayuda',
       'auxilio',
@@ -175,15 +179,163 @@ export const BIBLIOTECA_SINONIMOS_VOZ = Object.freeze({
   NECESITO_CALMA: Object.freeze({
     frases: Object.freeze([
       'necesito calma',
+      'necesito calmarme',
       'quiero calma',
+      'quiero calmarme',
+      'ayudame a calmarme',
       'mi calma',
       'respiracion guiada',
       'quiero respirar',
+      'me siento mal',
+      'me siento muy mal',
+      'no me siento bien',
+      'estoy mal',
+      'estoy estresada',
+      'estoy estresado',
+      'me siento estresada',
+      'me siento estresado',
       'estoy nerviosa',
+      'estoy nervioso',
       'tengo ansiedad',
+      'me siento ansiosa',
+      'estoy agobiada',
+      'estoy angustiada',
+      'estoy asustada',
+      'me siento triste',
+      'estoy triste',
       'calmarme',
     ]),
-    palabrasClave: Object.freeze(['calma', 'respirar', 'respiracion', 'kawsay']),
+    palabrasClave: Object.freeze([
+      'calma',
+      'calmarme',
+      'respirar',
+      'respiracion',
+      'kawsay',
+      'estresada',
+      'estresado',
+      'estres',
+      'nerviosa',
+      'nervioso',
+      'ansiedad',
+      'ansiosa',
+      'angustiada',
+      'agobiada',
+      'mal',
+    ]),
+  }),
+
+  CONSULTAR_ESTADO_CONTEXTUAL: Object.freeze({
+    frases: Object.freeze([
+      'como esta camila',
+      'como esta mi hija',
+      'como esta ella',
+      'como se siente camila',
+      'como se siente mi hija',
+      'como sigue camila',
+      'como sigue mi hija',
+      'como va camila',
+      'como va mi hija',
+      'como anda camila',
+      'estado de camila',
+      'todo bien con camila',
+      'como amanecio camila',
+      'cuanta bateria tiene',
+      'cuanta bateria tiene camila',
+      'bateria de camila',
+      'bateria de la pulsera',
+      'como esta su bateria',
+      'como estoy hoy',
+      'como va mi dia',
+      'cuanta bateria tengo',
+      'como esta mi pulsera',
+    ]),
+    palabrasClave: Object.freeze(['hija', 'bateria', 'estado']),
+  }),
+
+  CONSULTAR_RECOMENDACION: Object.freeze({
+    frases: Object.freeze([
+      'que me recomiendas',
+      'que me sugieres',
+      'que recomiendas',
+      'que puedo hacer',
+      'que deberia hacer',
+      'que hago ahora',
+      'alguna recomendacion',
+      'dame una recomendacion',
+      'dame un consejo',
+      'que consejo me das',
+      'como puedo ayudarla',
+      'como la ayudo',
+      'como la acompano',
+    ]),
+    palabrasClave: Object.freeze([
+      'recomiendas',
+      'recomendacion',
+      'sugieres',
+      'sugerencia',
+      'consejo',
+    ]),
+  }),
+
+  CONSULTAR_RETOS_CUPONES: Object.freeze({
+    frases: Object.freeze([
+      'tiene cupones o retos',
+      'tiene retos o cupones',
+      'tiene cupones',
+      'tiene retos',
+      'tiene algun cupon',
+      'tiene algun reto',
+      'que cupones tiene',
+      'que retos tiene',
+      'cupones o retos',
+      'retos o cupones',
+      'como van sus retos',
+      'cuantos puntos tiene',
+      'tiene recompensas',
+      'que retos tengo',
+      'cuales son mis retos',
+      'mis retos',
+      'tengo retos',
+      'tengo cupones',
+      'tengo cupones o retos',
+      'que cupones tengo',
+      'mis cupones',
+      'cuantos puntos tengo',
+      'mis puntos',
+      'mis recompensas',
+      'cofre semanal',
+      'mi cofre',
+    ]),
+    palabrasClave: Object.freeze([
+      'cupon',
+      'cupones',
+      'reto',
+      'retos',
+      'cofre',
+      'recompensa',
+      'recompensas',
+      'puntos',
+      'insignias',
+      'racha',
+    ]),
+  }),
+
+  EXPRESAR_BIENESTAR: Object.freeze({
+    frases: Object.freeze([
+      'me siento bien',
+      'me siento muy bien',
+      'me siento mejor',
+      'me siento mucho mejor',
+      'ya estoy mejor',
+      'ya me siento mejor',
+      'estoy tranquila',
+      'ya estoy tranquila',
+      'mas tranquila',
+      'mucho mas tranquila',
+      'estoy bien',
+      'ya estoy bien',
+    ]),
+    palabrasClave: Object.freeze(['mejor', 'tranquila', 'tranquilo']),
   }),
 
   MODO_SILENCIOSO: Object.freeze({
@@ -240,13 +392,37 @@ const ORDEN_EVALUACION = Object.freeze([
   'ENVIAR_BESO',
   'ENVIAR_ABRAZO',
   'VOLVER_A_CASA',
+  'CONSULTAR_RETOS_CUPONES',
+  'CONSULTAR_RECOMENDACION',
+  'CONSULTAR_ESTADO_CONTEXTUAL',
   'AVISAR_CONTACTO',
   'NECESITO_CALMA',
   'MODO_SILENCIOSO',
   'VER_UBICACION',
   'REVISAR_SOLICITUDES',
+  'EXPRESAR_BIENESTAR',
   'VOLVER',
 ]);
+
+/**
+ * Intenciones conversacionales locales resueltas por reglas de contexto en presentación,
+ * sin alterar el catálogo cerrado de comandos remotos del agregado de dominio.
+ */
+export const INTENCIONES_CONVERSACIONALES_POR_ROL = Object.freeze({
+  Portadora: Object.freeze([
+    'VOLVER',
+    'CONSULTAR_ESTADO_CONTEXTUAL',
+    'CONSULTAR_RECOMENDACION',
+    'CONSULTAR_RETOS_CUPONES',
+    'EXPRESAR_BIENESTAR',
+  ]),
+  Cuidadora: Object.freeze([
+    'VOLVER',
+    'CONSULTAR_ESTADO_CONTEXTUAL',
+    'CONSULTAR_RECOMENDACION',
+    'CONSULTAR_RETOS_CUPONES',
+  ]),
+});
 
 const contieneTerminoExacto = (textoNormalizado, termino) => {
   const limpio = normalizarFraseVoz(termino);
@@ -263,7 +439,9 @@ const traducirClavePorRol = (claveDiccionario, rolNormalizado) => {
 };
 
 const esIntencionPermitidaEnFlujo = (intencion, rolNormalizado) => {
-  if (intencion === 'VOLVER') return true;
+  if (INTENCIONES_CONVERSACIONALES_POR_ROL[rolNormalizado]?.includes(intencion)) {
+    return true;
+  }
   return COMANDOS_POR_ROL[rolNormalizado]?.includes(intencion) || false;
 };
 
