@@ -22,10 +22,17 @@ import {
     UserPlus,
     Users,
 } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useRouter } from 'expo-router';
 import { kayraUseCases } from '../../../application/kayraUseCases.js';
+import { TEMA_VISUAL_POR_DEFECTO } from '../../../domain/identity/valueObjects.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
 import { colors, radii, spacing } from '../../../infrastructure/theme/tokens.js';
 import { Typography } from '../../components/atoms/Typography.jsx';
+import { InterruptorKayra } from '../../components/atoms/InterruptorKayra.jsx';
+import { FondoTemaPersonal } from '../../components/organisms/FondoTemaPersonal.jsx';
+import { SelectorTemaFondo } from '../../components/organisms/SelectorTemaFondo.jsx';
+import { useIdentity } from '../../hooks/useIdentity.js';
 
 let CameraView = null;
 let useCameraPermissions = null;
@@ -51,11 +58,11 @@ async function apiRequest(path, { method = 'GET', userId, body } = {}) {
         },
         body: body ? JSON.stringify(body) : undefined,
     });
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(text || `Error HTTP ${res.status}`);
+        throw new Error(data?.detail || data?.message || `Error ${res.status}`);
     }
-    return res.json();
+    return data;
 }
 
 function extractLinkCodeFromQr(rawValue) {
@@ -127,14 +134,21 @@ export const CarrierIdentityScreen = ({
                                           onEditProfile,
                                           onOpenSettings,
                                       }) => {
+    const router = useRouter();
     const currentUser = useKayraStore((s) => s.currentUser);
     const activeUserId = useKayraStore((s) => s.activeUserId || s.currentUser?.id);
     const setBanner = useKayraStore((s) => s.setBanner);
+    const switchRoleView = useKayraStore((s) => s.switchRoleView);
+
+    const identity = useIdentity ? useIdentity() : null;
+    const temaActual = identity?.visualTheme || TEMA_VISUAL_POR_DEFECTO;
 
     const [loading, setLoading] = useState(true);
     const [profile, setProfile] = useState(null);
     const [links, setLinks] = useState([]);
     const [mode, setMode] = useState('carrier'); // 'carrier' | 'caregiver'
+    const [shareRealtimeLocation, setShareRealtimeLocation] = useState(true);
+    const [shareBiometricsAndKawsay, setShareBiometricsAndKawsay] = useState(true);
 
     // Modales
     const [showQrModal, setShowQrModal] = useState(false);
@@ -171,6 +185,12 @@ export const CarrierIdentityScreen = ({
             setFirstNameInput(meData?.first_name || '');
             setLastNameInput(meData?.last_name || '');
             setLinks(Array.isArray(linksData?.links) ? linksData.links : []);
+            if (typeof meData?.share_realtime_location === 'boolean') {
+                setShareRealtimeLocation(meData.share_realtime_location);
+            }
+            if (typeof meData?.share_biometrics_and_kawsay === 'boolean') {
+                setShareBiometricsAndKawsay(meData.share_biometrics_and_kawsay);
+            }
         } catch (err) {
             setBanner({
                 id: `link-err-${Date.now()}`,
@@ -208,7 +228,9 @@ export const CarrierIdentityScreen = ({
 
     const handleCopyCode = async () => {
         if (!linkCode) return;
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        if (Clipboard?.setStringAsync) {
+            await Clipboard.setStringAsync(linkCode);
+        } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
             await navigator.clipboard.writeText(linkCode);
         }
         setBanner({
@@ -261,11 +283,17 @@ export const CarrierIdentityScreen = ({
         }
     };
 
-    const handleToggleMode = () => {
+    const handleToggleMode = async () => {
         if (!canUseCaregiverMode) return;
         const nextMode = mode === 'carrier' ? 'caregiver' : 'carrier';
         setMode(nextMode);
         onSwitchMode?.(nextMode);
+        if (switchRoleView) {
+            await switchRoleView(nextMode);
+        }
+        if (nextMode === 'caregiver') {
+            router.replace('/(caregiver)');
+        }
     };
 
     const handleToggleQrScanner = async () => {
@@ -353,294 +381,334 @@ export const CarrierIdentityScreen = ({
     }
 
     return (
-        <ScrollView contentContainerStyle={styles.root} showsVerticalScrollIndicator={false}>
-            {/* Cabecera: avatar + nombre + Editar perfil + campana + engranaje */}
-            <View style={styles.headerRow}>
-                <View style={styles.userRow}>
-                    <View style={styles.avatar}>
-                        <Typography variant="h2" color={colors.primaryTeal}>
-                            {initials}
-                        </Typography>
-                    </View>
-                    <View style={styles.userInfo}>
-                        <Typography variant="h2" color={colors.nightSlate}>
-                            {fullName}
-                        </Typography>
-                        <Pressable style={styles.editProfileRow} onPress={handleOpenEditProfile}>
-                            <Typography variant="caption" color={colors.mutedText}>
-                                Editar perfil
+        <View style={styles.screenWrap}>
+            {FondoTemaPersonal ? <FondoTemaPersonal theme={temaActual} /> : null}
+            <ScrollView contentContainerStyle={styles.root} showsVerticalScrollIndicator={false}>
+                {/* Cabecera: avatar + nombre + Editar perfil + campana + engranaje */}
+                <View style={styles.headerRow}>
+                    <View style={styles.userRow}>
+                        <View style={styles.avatar}>
+                            <Typography variant="h2" color={colors.primaryTeal}>
+                                {initials}
                             </Typography>
-                            <Pencil size={13} color={colors.mutedText} />
-                        </Pressable>
-                    </View>
-                </View>
-
-                <View style={styles.headerActions}>
-                    <Pressable
-                        style={styles.iconCircleBtn}
-                        onPress={() => (onOpenNotifications ? onOpenNotifications() : setShowLinksModal(true))}
-                    >
-                        <Bell size={18} color={colors.nightSlate} />
-                        {unreadCount > 0 && (
-                            <View style={styles.badge}>
-                                <Typography variant="caption" color={colors.white}>
-                                    {unreadCount}
+                        </View>
+                        <View style={styles.userInfo}>
+                            <Typography variant="h2" color={colors.nightSlate}>
+                                {fullName}
+                            </Typography>
+                            <Pressable style={styles.editProfileRow} onPress={handleOpenEditProfile}>
+                                <Typography variant="caption" color={colors.mutedText}>
+                                    Editar perfil
                                 </Typography>
-                            </View>
-                        )}
-                    </Pressable>
-
-                    <Pressable
-                        style={styles.iconCircleBtn}
-                        onPress={() => (onOpenSettings ? onOpenSettings() : handleOpenEditProfile())}
-                        accessibilityLabel="Configuraciones"
-                    >
-                        <Settings size={18} color={colors.nightSlate} />
-                    </Pressable>
-                </View>
-            </View>
-
-            {/* Selector de modo: solo visible si existe vínculo activo como cuidador/a */}
-            {canUseCaregiverMode && (
-                <Pressable style={styles.modePill} onPress={handleToggleMode}>
-                    <RefreshCw size={15} color={colors.nightSlate} />
-                    <Typography variant="caption" color={colors.nightSlate}>
-                        {mode === 'caregiver' ? 'Modo: Cuidadora / Paciente' : 'Modo: Paciente / Cuidadora'}
-                    </Typography>
-                </Pressable>
-            )}
-
-            {/* Tarjeta principal de código + acciones */}
-            <CardSurface style={styles.card}>
-                <View style={styles.codeTopRow}>
-                    <View style={styles.codeBlock}>
-                        <Typography variant="caption" color={colors.mutedText}>
-                            CÓDIGO ÚNICO DE VINCULACIÓN
-                        </Typography>
-                        <View style={styles.codeValueRow}>
-                            <Typography variant="h1" color={colors.nightSlate}>
-                                {linkCode || 'SIN-CODIGO'}
-                            </Typography>
-                            <Pressable onPress={handleCopyCode} hitSlop={8}>
-                                <Copy size={18} color={colors.primaryTeal} />
+                                <Pencil size={13} color={colors.mutedText} />
                             </Pressable>
                         </View>
                     </View>
 
-                    <Pressable style={styles.qrBox} onPress={() => setShowQrModal(true)}>
-                        <QrCode size={24} color={colors.primaryTeal} />
-                        <Typography variant="caption" color={colors.primaryTeal}>
-                            Ver QR
+                    <View style={styles.headerActions}>
+                        <Pressable
+                            style={styles.iconCircleBtn}
+                            onPress={() => (onOpenNotifications ? onOpenNotifications() : setShowLinksModal(true))}
+                        >
+                            <Bell size={18} color={colors.nightSlate} />
+                            {unreadCount > 0 && (
+                                <View style={styles.badge}>
+                                    <Typography variant="caption" color={colors.white}>
+                                        {unreadCount}
+                                    </Typography>
+                                </View>
+                            )}
+                        </Pressable>
+
+                        <Pressable
+                            style={styles.iconCircleBtn}
+                            onPress={() => (onOpenSettings ? onOpenSettings() : handleOpenEditProfile())}
+                            accessibilityLabel="Configuraciones"
+                        >
+                            <Settings size={18} color={colors.nightSlate} />
+                        </Pressable>
+                    </View>
+                </View>
+
+                {/* Selector de modo: solo visible si existe vínculo activo como cuidador/a */}
+                {canUseCaregiverMode && (
+                    <Pressable style={styles.modePill} onPress={handleToggleMode}>
+                        <RefreshCw size={15} color={colors.nightSlate} />
+                        <Typography variant="caption" color={colors.nightSlate}>
+                            {mode === 'caregiver' ? 'Modo: Cuidadora / Paciente' : 'Modo: Paciente / Cuidadora'}
+                        </Typography>
+                    </Pressable>
+                )}
+
+                {/* Tarjeta principal de código + acciones */}
+                <CardSurface style={styles.card}>
+                    <View style={styles.codeTopRow}>
+                        <View style={styles.codeBlock}>
+                            <Typography variant="caption" color={colors.mutedText}>
+                                CÓDIGO ÚNICO DE VINCULACIÓN
+                            </Typography>
+                            <View style={styles.codeValueRow}>
+                                <Typography variant="h1" color={colors.nightSlate}>
+                                    {linkCode || 'SIN-CODIGO'}
+                                </Typography>
+                                <Pressable onPress={handleCopyCode} hitSlop={8}>
+                                    <Copy size={18} color={colors.primaryTeal} />
+                                </Pressable>
+                            </View>
+                        </View>
+
+                        <Pressable style={styles.qrBox} onPress={() => setShowQrModal(true)}>
+                            <QrCode size={24} color={colors.primaryTeal} />
+                            <Typography variant="caption" color={colors.primaryTeal}>
+                                Ver QR
+                            </Typography>
+                        </Pressable>
+                    </View>
+
+                    <ActionButton
+                        label="Vincular con alguien"
+                        variant="primary"
+                        icon={<UserPlus size={18} color={colors.white} />}
+                        onPress={() => {
+                            setScannerOpen(false);
+                            setShowLinkModal(true);
+                        }}
+                    />
+
+                    <ActionButton
+                        label={`Ver con quién estás vinculado (${links.length})`}
+                        variant="outline"
+                        icon={<Users size={18} color={colors.primaryTeal} />}
+                        style={styles.linkedOutlineBtn}
+                        onPress={() => setShowLinksModal(true)}
+                    />
+                </CardSurface>
+
+                {/* Privacidad y tema visual (aporte de compañero) */}
+                <CardSurface style={styles.card}>
+                    <Typography variant="h2" color={colors.nightSlate}>
+                        Privacidad y tema
+                    </Typography>
+                    <View style={styles.privacyRow}>
+                        <Typography variant="body" color={colors.nightSlate} style={styles.flex}>
+                            Compartir ubicación en tiempo real
+                        </Typography>
+                        <InterruptorKayra
+                            value={shareRealtimeLocation}
+                            onValueChange={setShareRealtimeLocation}
+                        />
+                    </View>
+                    <View style={styles.privacyRow}>
+                        <Typography variant="body" color={colors.nightSlate} style={styles.flex}>
+                            Compartir biometría y Kawsay
+                        </Typography>
+                        <InterruptorKayra
+                            value={shareBiometricsAndKawsay}
+                            onValueChange={setShareBiometricsAndKawsay}
+                        />
+                    </View>
+                    {SelectorTemaFondo ? (
+                        <SelectorTemaFondo
+                            value={temaActual}
+                            onChange={(nextTheme) => identity?.setVisualTheme?.(nextTheme)}
+                        />
+                    ) : null}
+                </CardSurface>
+
+                {/* Botón grande redondo ECU 911 */}
+                <View style={styles.emergencyWrap}>
+                    <Pressable
+                        style={({ pressed }) => [styles.ecuRoundBtn, pressed && styles.ecuPressed]}
+                        onPress={kayraUseCases.callEcu911}
+                        accessibilityRole="button"
+                        accessibilityLabel="ECU 911"
+                    >
+                        <PhoneCall size={30} color={colors.white} />
+                        <Typography variant="bodyBold" color={colors.white}>
+                            ECU 911
                         </Typography>
                     </Pressable>
                 </View>
 
-                <ActionButton
-                    label="Vincular con alguien"
-                    variant="primary"
-                    icon={<UserPlus size={18} color={colors.white} />}
-                    onPress={() => {
-                        setScannerOpen(false);
-                        setShowLinkModal(true);
-                    }}
-                />
-
-                <ActionButton
-                    label={`Ver con quién estás vinculado (${links.length})`}
-                    variant="outline"
-                    icon={<Users size={18} color={colors.primaryTeal} />}
-                    style={styles.linkedOutlineBtn}
-                    onPress={() => setShowLinksModal(true)}
-                />
-            </CardSurface>
-
-            {/* Botón grande redondo ECU 911 */}
-            <View style={styles.emergencyWrap}>
-                <Pressable
-                    style={({ pressed }) => [styles.ecuRoundBtn, pressed && styles.ecuPressed]}
-                    onPress={kayraUseCases.callEcu911}
-                    accessibilityRole="button"
-                    accessibilityLabel="ECU 911"
+                {/* Modal: Ver QR */}
+                <Modal
+                    visible={showQrModal}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setShowQrModal(false)}
                 >
-                    <PhoneCall size={30} color={colors.white} />
-                    <Typography variant="bodyBold" color={colors.white}>
-                        ECU 911
-                    </Typography>
-                </Pressable>
-            </View>
-
-            {/* Modal: Ver QR */}
-            <Modal
-                visible={showQrModal}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setShowQrModal(false)}
-            >
-                <View style={styles.modalBackdrop}>
-                    <CardSurface style={styles.modalCard}>
-                        <Typography variant="h2" color={colors.nightSlate}>
-                            Tu QR de vinculación
-                        </Typography>
-                        <Typography variant="caption" color={colors.mutedText}>
-                            {`KAYRA-LINK:${linkCode}`}
-                        </Typography>
-                        <View style={styles.qrPlaceholder}>
-                            {linkCode ? (
-                                <QRCode
-                                    value={`KAYRA-LINK:${linkCode}`}
-                                    size={180}
-                                    color={colors.nightSlate}
-                                    backgroundColor={colors.white}
-                                />
-                            ) : (
-                                <QrCode size={120} color={colors.nightSlate} />
-                            )}
-                            <Typography variant="caption" color={colors.mutedText}>
-                                Muestra este código a quien te cuidará
+                    <View style={styles.modalBackdrop}>
+                        <CardSurface style={styles.modalCard}>
+                            <Typography variant="h2" color={colors.nightSlate}>
+                                Tu QR de vinculación
                             </Typography>
-                        </View>
-                        <ActionButton label="Cerrar" variant="outline" onPress={() => setShowQrModal(false)} />
-                    </CardSurface>
-                </View>
-            </Modal>
-
-            {/* Modal: Vincular con alguien (QR o código directo) */}
-            <Modal
-                visible={showLinkModal}
-                transparent
-                animationType="fade"
-                onRequestClose={() => {
-                    setScannerOpen(false);
-                    setShowLinkModal(false);
-                }}
-            >
-                <View style={styles.modalBackdrop}>
-                    <CardSurface style={styles.modalCard}>
-                        <Typography variant="h2" color={colors.nightSlate}>
-                            Vincular con alguien
-                        </Typography>
-
-                        <ActionButton
-                            label={scannerOpen ? 'Cerrar cámara QR' : 'Escanear QR'}
-                            variant="outline"
-                            icon={<Camera size={18} color={colors.primaryTeal} />}
-                            onPress={handleToggleQrScanner}
-                        />
-
-                        {scannerOpen && CameraView && (
-                            <View style={styles.scannerBox}>
-                                <CameraView
-                                    style={styles.scannerCamera}
-                                    facing="back"
-                                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                                    onBarcodeScanned={handleBarcodeScanned}
-                                />
+                            <Typography variant="caption" color={colors.mutedText}>
+                                {`KAYRA-LINK:${linkCode}`}
+                            </Typography>
+                            <View style={styles.qrPlaceholder}>
+                                {linkCode ? (
+                                    <QRCode
+                                        value={`KAYRA-LINK:${linkCode}`}
+                                        size={180}
+                                        color={colors.nightSlate}
+                                        backgroundColor={colors.white}
+                                    />
+                                ) : (
+                                    <QrCode size={120} color={colors.nightSlate} />
+                                )}
+                                <Typography variant="caption" color={colors.mutedText}>
+                                    Muestra este código a quien te cuidará
+                                </Typography>
                             </View>
-                        )}
+                            <ActionButton label="Cerrar" variant="outline" onPress={() => setShowQrModal(false)} />
+                        </CardSurface>
+                    </View>
+                </Modal>
 
-                        <TextInput
-                            value={targetCode}
-                            onChangeText={setTargetCode}
-                            placeholder="O ingresa el código (Ej. KRY-8964)"
-                            autoCapitalize="characters"
-                            style={styles.input}
-                        />
-
-                        <ActionButton
-                            label={submittingLink ? 'Vinculando...' : 'Vincular ahora'}
-                            variant="primary"
-                            disabled={submittingLink || !targetCode.trim()}
-                            onPress={handleDirectConnect}
-                        />
-                        <ActionButton
-                            label="Cancelar"
-                            variant="outline"
-                            onPress={() => {
-                                setScannerOpen(false);
-                                setShowLinkModal(false);
-                            }}
-                        />
-                    </CardSurface>
-                </View>
-            </Modal>
-
-            {/* Modal: Vínculos confirmados en care_links */}
-            <Modal
-                visible={showLinksModal}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setShowLinksModal(false)}
-            >
-                <View style={styles.modalBackdrop}>
-                    <CardSurface style={styles.modalCard}>
-                        <Typography variant="h2" color={colors.nightSlate}>
-                            Vínculos activos
-                        </Typography>
-                        {links.length === 0 ? (
-                            <Typography variant="caption" color={colors.mutedText}>
-                                Aún no tienes vínculos activos.
+                {/* Modal: Vincular con alguien (QR o código directo) */}
+                <Modal
+                    visible={showLinkModal}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => {
+                        setScannerOpen(false);
+                        setShowLinkModal(false);
+                    }}
+                >
+                    <View style={styles.modalBackdrop}>
+                        <CardSurface style={styles.modalCard}>
+                            <Typography variant="h2" color={colors.nightSlate}>
+                                Vincular con alguien
                             </Typography>
-                        ) : (
-                            links.map((item) => (
-                                <View key={item.id} style={styles.linkItem}>
-                                    <Typography variant="body" color={colors.nightSlate}>
-                                        {item.peer_name} ({item.peer_link_code})
-                                    </Typography>
-                                    <Typography variant="caption" color={colors.mutedText}>
-                                        Tu rol: {item.role === 'caregiver' ? 'Cuidador/a' : 'Paciente'} · Desde:{' '}
-                                        {item.accepted_at ? new Date(item.accepted_at).toLocaleDateString() : '—'}
-                                    </Typography>
-                                </View>
-                            ))
-                        )}
-                        <ActionButton label="Cerrar" variant="outline" onPress={() => setShowLinksModal(false)} />
-                    </CardSurface>
-                </View>
-            </Modal>
 
-            {/* Modal: Editar perfil */}
-            <Modal
-                visible={showEditProfileModal}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setShowEditProfileModal(false)}
-            >
-                <View style={styles.modalBackdrop}>
-                    <CardSurface style={styles.modalCard}>
-                        <Typography variant="h2" color={colors.nightSlate}>
-                            Editar perfil
-                        </Typography>
-                        <TextInput
-                            value={firstNameInput}
-                            onChangeText={setFirstNameInput}
-                            placeholder="Nombres"
-                            style={styles.input}
-                        />
-                        <TextInput
-                            value={lastNameInput}
-                            onChangeText={setLastNameInput}
-                            placeholder="Apellidos"
-                            style={styles.input}
-                        />
-                        <ActionButton
-                            label={savingProfile ? 'Guardando...' : 'Guardar cambios'}
-                            variant="primary"
-                            disabled={savingProfile}
-                            onPress={handleSaveProfile}
-                        />
-                        <ActionButton
-                            label="Cancelar"
-                            variant="outline"
-                            onPress={() => setShowEditProfileModal(false)}
-                        />
-                    </CardSurface>
-                </View>
-            </Modal>
-        </ScrollView>
+                            <ActionButton
+                                label={scannerOpen ? 'Cerrar cámara QR' : 'Escanear QR'}
+                                variant="outline"
+                                icon={<Camera size={18} color={colors.primaryTeal} />}
+                                onPress={handleToggleQrScanner}
+                            />
+
+                            {scannerOpen && CameraView && (
+                                <View style={styles.scannerBox}>
+                                    <CameraView
+                                        style={styles.scannerCamera}
+                                        facing="back"
+                                        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                                        onBarcodeScanned={handleBarcodeScanned}
+                                    />
+                                </View>
+                            )}
+
+                            <TextInput
+                                value={targetCode}
+                                onChangeText={setTargetCode}
+                                placeholder="O ingresa el código (Ej. KRY-8964)"
+                                autoCapitalize="characters"
+                                style={styles.input}
+                            />
+
+                            <ActionButton
+                                label={submittingLink ? 'Vinculando...' : 'Vincular ahora'}
+                                variant="primary"
+                                disabled={submittingLink || !targetCode.trim()}
+                                onPress={handleDirectConnect}
+                            />
+                            <ActionButton
+                                label="Cancelar"
+                                variant="outline"
+                                onPress={() => {
+                                    setScannerOpen(false);
+                                    setShowLinkModal(false);
+                                }}
+                            />
+                        </CardSurface>
+                    </View>
+                </Modal>
+
+                {/* Modal: Vínculos confirmados en care_links */}
+                <Modal
+                    visible={showLinksModal}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setShowLinksModal(false)}
+                >
+                    <View style={styles.modalBackdrop}>
+                        <CardSurface style={styles.modalCard}>
+                            <Typography variant="h2" color={colors.nightSlate}>
+                                Vínculos activos
+                            </Typography>
+                            {links.length === 0 ? (
+                                <Typography variant="caption" color={colors.mutedText}>
+                                    Aún no tienes vínculos activos.
+                                </Typography>
+                            ) : (
+                                links.map((item) => (
+                                    <View key={item.id} style={styles.linkItem}>
+                                        <Typography variant="body" color={colors.nightSlate}>
+                                            {item.peer_name} ({item.peer_link_code})
+                                        </Typography>
+                                        <Typography variant="caption" color={colors.mutedText}>
+                                            Tu rol: {item.role === 'caregiver' ? 'Cuidador/a' : 'Paciente'} · Desde:{' '}
+                                            {item.accepted_at ? new Date(item.accepted_at).toLocaleDateString() : '—'}
+                                        </Typography>
+                                    </View>
+                                ))
+                            )}
+                            <ActionButton label="Cerrar" variant="outline" onPress={() => setShowLinksModal(false)} />
+                        </CardSurface>
+                    </View>
+                </Modal>
+
+                {/* Modal: Editar perfil */}
+                <Modal
+                    visible={showEditProfileModal}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setShowEditProfileModal(false)}
+                >
+                    <View style={styles.modalBackdrop}>
+                        <CardSurface style={styles.modalCard}>
+                            <Typography variant="h2" color={colors.nightSlate}>
+                                Editar perfil
+                            </Typography>
+                            <TextInput
+                                value={firstNameInput}
+                                onChangeText={setFirstNameInput}
+                                placeholder="Nombres"
+                                style={styles.input}
+                            />
+                            <TextInput
+                                value={lastNameInput}
+                                onChangeText={setLastNameInput}
+                                placeholder="Apellidos"
+                                style={styles.input}
+                            />
+                            <ActionButton
+                                label={savingProfile ? 'Guardando...' : 'Guardar cambios'}
+                                variant="primary"
+                                disabled={savingProfile}
+                                onPress={handleSaveProfile}
+                            />
+                            <ActionButton
+                                label="Cancelar"
+                                variant="outline"
+                                onPress={() => setShowEditProfileModal(false)}
+                            />
+                        </CardSurface>
+                    </View>
+                </Modal>
+            </ScrollView>
+        </View>
     );
 };
 
 const styles = StyleSheet.create({
+    screenWrap: {
+        flex: 1,
+    },
+    flex: {
+        flex: 1,
+    },
     root: {
         gap: spacing.md,
         paddingBottom: spacing.xl,
@@ -718,6 +786,12 @@ const styles = StyleSheet.create({
     card: {
         gap: spacing.md,
         backgroundColor: '#EAF3F0',
+    },
+    privacyRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
     },
     codeTopRow: {
         flexDirection: 'row',

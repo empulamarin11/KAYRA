@@ -77,6 +77,7 @@ async def init_db() -> None:
         models,
         safety_experience_models,
         support_contacts_sqlite,
+        wellness_experience_models,
     )
 
     async with engine.begin() as conn:
