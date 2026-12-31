@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.persistence.database import Base
-
+from pgvector.sqlalchemy import Vector
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# =====================================================================
+# MODELOS LEGADOS (primero: sqlite_repositories.py y seed.py)
+# =====================================================================
 
 
 class CarrierModel(Base):
@@ -37,7 +42,7 @@ class CaregiverModel(Base):
 
 
 class LopdpConsentModel(Base):
-    __tablename__ = "lopdp_consents"
+    __tablename__ = "lopdp_consent_legacy"
 
     subject_id: Mapped[str] = mapped_column(String(16), primary_key=True)
     consent_id: Mapped[str] = mapped_column(String(32))
@@ -138,13 +143,22 @@ class GamificationProfileModel(Base):
     __tablename__ = "gamification_profiles"
 
     carrier_id: Mapped[str] = mapped_column(String(16), primary_key=True)
-    calm_points: Mapped[int] = mapped_column(Integer, default=260)
-    weekly_goal: Mapped[int] = mapped_column(Integer, default=300)
-    streak_days: Mapped[int] = mapped_column(Integer, default=6)
-    chest_unlocked: Mapped[bool] = mapped_column(Boolean, default=False)
-    chest_opened: Mapped[bool] = mapped_column(Boolean, default=False)
-    badges_json: Mapped[str] = mapped_column(Text, default="[]")
-    breathing_sessions_completed: Mapped[int] = mapped_column(Integer, default=0)
+    user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+        nullable=True,
+    )
+    calm_points: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    weekly_goal: Mapped[int] = mapped_column(Integer, default=300, server_default=text("300"))
+    streak_days: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    chest_unlocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    chest_opened: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    badges_json: Mapped[str] = mapped_column(Text, default="[]", server_default=text("'[]'"))
+    breathing_sessions_completed: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0")
+    )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
@@ -187,3 +201,118 @@ class TimelineEventModel(Base):
     detail: Mapped[str] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(String(24), default="info")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class LinkInvitationModel(Base):
+    __tablename__ = "link_invitations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    inviter_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    invitee_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    code: Mapped[str] = mapped_column(String(24), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="PENDING")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class CareLinkModel(Base):
+    __tablename__ = "care_links"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    carrier_user_id: Mapped[str] = mapped_column(String(36), index=True)
+    caregiver_user_id: Mapped[str] = mapped_column(String(36), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="ACTIVE")
+    share_realtime_location: Mapped[bool] = mapped_column(Boolean, default=False)
+    share_biometrics_and_kawsay: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class UserNotificationModel(Base):
+    __tablename__ = "user_notifications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    recipient_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    actor_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    reference_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    title: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
+    is_read: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), index=True
+    )
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+# =====================================================================
+# MODELOS NUEVOS (después: usuarios + LOPDP aparte + voz/embeddings)
+# =====================================================================
+
+
+class AuthUserModel(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    link_code: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    username: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    first_name: Mapped[str] = mapped_column(String(80))
+    last_name: Mapped[str] = mapped_column(String(80))
+    national_id: Mapped[str] = mapped_column(String(20), default="")
+    national_id_masked: Mapped[str] = mapped_column(String(20), default="")
+    phone_number: Mapped[str] = mapped_column(String(32), default="")
+    password_hash: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class LopdpConsentRecordModel(Base):
+    __tablename__ = "lopdp_consents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+    accepted: Mapped[bool] = mapped_column(Boolean, default=False)
+    policy_version: Mapped[str] = mapped_column(String(24), default="v1")
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+EMBEDDING_DIM = 3072
+
+class VoiceSessionModel(Base):
+    __tablename__ = "voice_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+    transcript: Mapped[str] = mapped_column(Text)
+    assistant_reply: Mapped[str] = mapped_column(Text)
+    detected_mood: Mapped[str] = mapped_column(String(48), default="neutral")
+    ui_gesture: Mapped[str] = mapped_column(String(32), default="none")
+    risk_level: Mapped[str] = mapped_column(String(16), default="none", index=True)
+    relapse_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    relapse_detected: Mapped[bool] = mapped_column(Boolean, default=False)
+    alert_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM), nullable=True)
+    embedding_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+
+VoiceCheckInModel = VoiceSessionModel

@@ -21,7 +21,8 @@ from app.interfaces.api.telemetry_router import router as telemetry_router
 from app.interfaces.api.wellness_experience_router import router as wellness_experience_router
 from app.interfaces.api.wellness_router import router as wellness_router
 from app.interfaces.api.ws_router import router as ws_router
-
+from app.interfaces.api.voice_companion_router import router as voice_companion_router
+from app.interfaces.api.linking_router import linking_router
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -58,14 +59,14 @@ app.include_router(sync_router)
 app.include_router(wellness_router)
 app.include_router(gamification_router)
 app.include_router(ws_router)
-# Integración final (Integrante 1): routers de identidad, asistente, RIKUY y círculo de cuidado.
+app.include_router(voice_companion_router)
+app.include_router(linking_router)
 app.include_router(identity_router)
 app.include_router(assistant_router)
 app.include_router(safety_experience_router)
 app.include_router(geofence_router)
 app.include_router(support_router)
 app.include_router(wellness_experience_router)
-
 
 @app.get("/health", tags=["Health"])
 async def health_check():

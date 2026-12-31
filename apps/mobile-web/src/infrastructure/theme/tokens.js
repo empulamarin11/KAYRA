@@ -6,22 +6,23 @@ export const colors = {
     warmAmber: '#F59E0B',
     empathyCoral: '#E11D48',
     // Fondos & Superficies
-    canvasBg: '#F8FAFC',
-    surface: '#FFFFFF',
+    canvasBg: '#FAF7F0',
+    surface: '#FFFCF5',
     mintTint: '#F0FDFA',
     amberTint: '#FFFBEB',
     coralTint: '#FFF1F2',
     // Texto & Bordes
-    nightSlate: '#0B2926',
-    mutedText: '#64748B',
+    nightSlate: '#163C36',
+    mutedText: '#405C53',
     borderLight: '#E2E8F0',
     white: '#FFFFFF',
 };
+
 export const temasVisuales = Object.freeze({
-    'Calma Andina': Object.freeze({ principal: '#0F766E', acento: '#10B981', fondo: '#F8FAFC' }),
-    'Atardecer Cálido': Object.freeze({ principal: '#E11D48', acento: '#F59E0B', fondo: '#F8FAFC' }),
-    'Bosque Sereno': Object.freeze({ principal: '#0F766E', acento: '#10B981', fondo: '#F8FAFC' }),
-    'Cielo Estelar': Object.freeze({ principal: '#0F766E', acento: '#F59E0B', fondo: '#F8FAFC' }),
+    'Calma Andina': Object.freeze({ principal: '#0F766E', acento: '#10B981', fondo: '#FAF7F0' }),
+    'Atardecer Cálido': Object.freeze({ principal: '#E11D48', acento: '#F59E0B', fondo: '#FAF7F0' }),
+    'Bosque Sereno': Object.freeze({ principal: '#0F766E', acento: '#10B981', fondo: '#FAF7F0' }),
+    'Cielo Estelar': Object.freeze({ principal: '#0F766E', acento: '#F59E0B', fondo: '#FAF7F0' }),
 });
 
 export const typography = {
@@ -48,6 +49,7 @@ export const typography = {
         micro: 11,
     },
 };
+
 export const radii = {
     input: 8,
     miniCard: 12,
@@ -55,6 +57,7 @@ export const radii = {
     feature: 24,
     pill: 9999,
 };
+
 export const spacing = {
     xs: 4,
     sm: 8,
@@ -63,15 +66,15 @@ export const spacing = {
     xl: 24,
     xxl: 32,
 };
+
 export const breakpoints = {
-    mobileMax: 600, // < 600px -> 9:16 Móvil
-    tabletMax: 1024, // 600px - 1024px -> 1:1 Tablet/Tótem
-    desktopMin: 1025, // > 1024px -> 16:9 PC/Web
+    mobileMax: 600,
+    tabletMax: 1024,
+    desktopMin: 1025,
 };
+
 export function getViewportFormat(width) {
-    if (width < breakpoints.mobileMax)
-        return '9:16';
-    if (width <= breakpoints.tabletMax)
-        return '1:1';
+    if (width < breakpoints.mobileMax) return '9:16';
+    if (width <= breakpoints.tabletMax) return '1:1';
     return '16:9';
 }

@@ -73,3 +73,18 @@ class AffectionTouchCreate(BaseModel):
     from_caregiver_id: str = "FAM-3018"
     to_carrier_id: str = "RKY-7429"
     message: str = "Toque de cariño 💚 Estoy contigo"
+
+class UserRegisterV2Request(BaseModel):
+    first_name: str = Field(..., min_length=2, max_length=80)
+    last_name: str = Field(..., min_length=2, max_length=80)
+    username: str = Field(..., min_length=3, max_length=40)
+    national_id: str = Field(..., min_length=6, max_length=20)
+    phone_number: str = Field(..., min_length=7, max_length=32)
+    password: str = Field(..., min_length=8, max_length=128)
+    consent_lopdp: bool
+    consent_version: str = "v1"
+
+
+class UserLoginV2Request(BaseModel):
+    username: str = Field(..., min_length=3, max_length=40)
+    password: str = Field(..., min_length=1, max_length=128)

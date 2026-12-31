@@ -9,8 +9,8 @@ import { NavegacionFamiliar } from '../organisms/NavegacionFamiliar.jsx';
 import { ResponsiveSidebarNav } from '../organisms/ResponsiveSidebarNav.jsx';
 
 /**
- * Plantilla de la portadora.
- * encabezadoPropio: en el teléfono, la pantalla dibuja su encabezado, sus avisos y su desplazamiento (Figma "Mi ruta segura").
+ - Plantilla de la portadora.
+ - encabezadoPropio: en el teléfono, la pantalla dibuja su encabezado, sus avisos y su desplazamiento (Figma "Mi ruta segura").
  */
 export const CarrierMobileTemplate = ({
                                           tabs,
@@ -32,7 +32,7 @@ export const CarrierMobileTemplate = ({
     const banner = useKayraStore((s) => s.banner);
     const setBanner = useKayraStore((s) => s.setBanner);
     const setSimulatorOpen = useKayraStore((s) => s.setSimulatorDrawerOpen);
-    const carrierId = useKayraStore((s) => s.snapshot.carrier.unique_id);
+    const carrierId = useKayraStore((s) => s.snapshot?.carrier?.unique_id ?? '');
 
     return (
         <SafeAreaView edges={bordes} style={styles.safe}>
@@ -69,14 +69,6 @@ export const CarrierMobileTemplate = ({
                             contentContainerStyle={styles.scrollContent}
                             showsVerticalScrollIndicator={false}
                         >
-                            {banner ? (
-                                <AlertBanner
-                                    tone={banner.tone}
-                                    title={banner.title}
-                                    message={banner.message}
-                                    onDismiss={() => setBanner(null)}
-                                />
-                            ) : null}
                             <View
                                 style={[
                                     styles.gridContainer,
@@ -110,9 +102,12 @@ const styles = StyleSheet.create({
     mainColumn: {
         flex: 1,
         position: 'relative',
+        backgroundColor: colors.canvasBg,
     },
     immersiveContent: {
         flex: 1,
+        width: '100%',
+        height: '100%',
     },
     topUtility: {
         paddingHorizontal: spacing.lg,
@@ -142,11 +137,13 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     scrollContent: {
+        flexGrow: 1,
         padding: spacing.lg,
         gap: spacing.lg,
         paddingBottom: spacing.xxl,
     },
     gridContainer: {
+        flex: 1,
         gap: spacing.lg,
     },
     tabletGrid: {
