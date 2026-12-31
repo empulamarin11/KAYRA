@@ -19,6 +19,12 @@ export class RikuyRepositoryPort {
    * @returns {Promise<{enviado: boolean, lecturaId: string}>} enviado=false si Rikuy no está disponible.
    */
   async registrarLectura() { noImplementado('RikuyRepositoryPort', 'registrarLectura'); }
+
+  /**
+   * La Portadora confirmó "Estoy bien": cierra en Rikuy su alerta de caída abierta.
+   * @returns {Promise<{cancelada: boolean, alertaId: string|null}>} cancelada=false si no había alerta o no hay conexión.
+   */
+  async cancelarCaida() { noImplementado('RikuyRepositoryPort', 'cancelarCaida'); }
 }
 
 export class AlertasRikuyPort {
