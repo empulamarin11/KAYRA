@@ -27,6 +27,7 @@ export class VigilarAlertasRikuy {
         : { tipo: REACCION.AVISO, tono: 'coral', titulo: `Posible caída de ${nombrePortadora}`, mensaje: `Su pulsera detectó un impacto. ${nombrePortadora} tiene ${SEGUNDOS_CUENTA_REGRESIVA} s para responder antes del aviso de emergencia.` };
     }
     if (esPortadora) return null; // La Portadora ya vio el pánico, la zona o la señal en su pulsera.
+    if (alerta.tipo === TIPO_ALERTA.CAIDA_CANCELADA) return { tipo: REACCION.AVISO, tono: 'emerald', titulo: `${nombrePortadora} está bien`, mensaje: 'Confirmó en su app que no fue una caída. La alerta se cerró.' };
     if (alerta.tipo === TIPO_ALERTA.PANICO) return { tipo: REACCION.AVISO, tono: 'coral', titulo: `${nombrePortadora} presionó el botón de ayuda`, mensaje: 'Llámala ahora o revisa su última ubicación.' };
     if (alerta.tipo === TIPO_ALERTA.GEOCERCA) return { tipo: REACCION.AVISO, tono: 'coral', titulo: `${nombrePortadora} entró a una zona peligrosa`, mensaje: alerta.zona ? `Zona: ${alerta.zona}. Revisa su ruta y contáctala.` : 'Revisa su ruta en el mapa y contáctala.' };
     if (alerta.tipo === TIPO_ALERTA.SIN_SENAL) return { tipo: REACCION.AVISO, tono: 'amber', titulo: `La pulsera de ${nombrePortadora} perdió señal`, mensaje: 'Verás su última ubicación conocida, no una posición en vivo.' };
