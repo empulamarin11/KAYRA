@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application.use_cases.safety_experience_use_cases import (
     CapsulaNoEncontrada,
     ConfirmarAcuseGesto,
+    CancelarCaidaRikuy,
     ConsultarCapsulaRikuy,
     ConsultarGesto,
     EnviarGestoAfectivo,
@@ -185,6 +186,20 @@ async def consultar_capsula(capsula_id: str, sesion: AsyncSession = Depends(obte
     except CapsulaNoEncontrada as error:
         raise HTTPException(status_code=404, detail="Cápsula sin telemetría registrada.") from error
     return _capsula_a_json(capsula)
+
+
+@router.post("/capsulas/{capsula_id}/caida/cancelar")
+async def cancelar_caida(
+    capsula_id: str,
+    sesion: AsyncSession = Depends(obtener_sesion_safety),
+    publicador: PublicadorEventosSafetyPort = Depends(obtener_publicador),
+):
+    """La Portadora tocó "Estoy bien" en la pantalla 12: se cierra la alerta de caída abierta."""
+    try:
+        capsula, alerta_id = await _componer(CancelarCaidaRikuy, sesion, publicador).ejecutar(capsula_id)
+    except CapsulaNoEncontrada as error:
+        raise HTTPException(status_code=404, detail="Cápsula sin telemetría registrada.") from error
+    return {"cancelada": alerta_id is not None, "alerta_id": alerta_id, "capsula": _capsula_a_json(capsula)}
 
 
 @router.post("/continuidad/evaluar")
