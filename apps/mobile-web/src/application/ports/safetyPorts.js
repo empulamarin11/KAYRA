@@ -51,3 +51,19 @@ export class AlertasRikuyPort {
    */
   escucharLecturas() { noImplementado('AlertasRikuyPort', 'escucharLecturas'); }
 }
+
+export class UbicacionTelefonoPort {
+  /**
+   * Pide permiso para usar la ubicación del celular mientras la app está abierta.
+   * @returns {Promise<boolean>} true si la persona dio permiso.
+   */
+  async pedirPermiso() { noImplementado('UbicacionTelefonoPort', 'pedirPermiso'); }
+
+  /**
+   * Sigue la posición del celular en tiempo real.
+   * @param {(posicion: {latitud: number, longitud: number, precisionMetros: number|null, registradaEn: string}) => void} alCambiar
+   * @param {(error: Error) => void} alFallar
+   * @returns {Promise<() => void>} Función para dejar de seguir.
+   */
+  async seguir() { noImplementado('UbicacionTelefonoPort', 'seguir'); }
+}
