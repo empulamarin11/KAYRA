@@ -11,7 +11,7 @@ const paletteMap = {
     ghost: { bg: 'transparent', text: colors.primaryTeal, border: 'transparent' },
 };
 export const Button = ({ label, onPress, variant = 'primary', icon, disabled = false, loading = false, style, fullWidth = true, }) => {
-    const palette = paletteMap[variant];
+    const palette = paletteMap[variant] || paletteMap.primary;
     return (<Pressable onPress={onPress} disabled={disabled || loading} style={({ pressed }) => [
             styles.base,
             {
