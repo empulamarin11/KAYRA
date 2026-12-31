@@ -100,6 +100,7 @@ export const lecturaARikuy = (lectura) => ({
   latitude: lectura.coordenada?.latitud ?? null,
   longitude: lectura.coordenada?.longitud ?? null,
   location_source: lectura.coordenada?.origen ?? ORIGEN_UBICACION.DESCONOCIDO,
+  location_accuracy_m: Number.isFinite(lectura.precisionMetros) ? lectura.precisionMetros : null,
   accel_magnitude_g: lectura.aceleracionG ?? null,
   fall_confirmed: Boolean(lectura.caidaConfirmada),
   panic_button_pressed: Boolean(lectura.panico),
