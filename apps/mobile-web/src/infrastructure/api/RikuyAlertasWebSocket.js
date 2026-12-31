@@ -13,6 +13,7 @@ const TIPO_DESDE_EVENTO = Object.freeze({
   'rikuy.AlertaGeocercaActivada': TIPO_ALERTA.GEOCERCA,
   'rikuy.WatchdogExpirado': TIPO_ALERTA.SIN_SENAL,
   'rikuy.WatchdogRestaurado': TIPO_ALERTA.SENAL_RESTAURADA,
+  'rikuy.AlertaCaidaCancelada': TIPO_ALERTA.CAIDA_CANCELADA,
 });
 
 // ============================================================ ACL
@@ -21,9 +22,11 @@ export const alertaDesdeRikuy = (sobre) => {
   const tipo = TIPO_DESDE_EVENTO[sobre?.type];
   if (!tipo) return null;
   const carga = sobre.payload || {};
+  const id = carga.alerta_id ?? `${tipo}-${carga.ocurrido_en ?? sobre.timestamp}`;
   return Object.freeze({
     tipo,
-    alertaId: carga.alerta_id ?? `${tipo}-${carga.ocurrido_en ?? sobre.timestamp}`,
+    // La cancelación comparte alerta_id con la caída: se distingue para que no se tome como repetida.
+    alertaId: tipo === TIPO_ALERTA.CAIDA_CANCELADA ? `${id}:cancelada` : id,
     portadoraId: carga.portadora_id ?? sobre.carrier_id,
     ocurridaEn: carga.ocurrido_en ?? sobre.timestamp ?? null,
     zona: carga.nombre_geocerca ?? null,
