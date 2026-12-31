@@ -349,6 +349,8 @@ def api(tmp_path, monkeypatch):
     reloj = RelojFijo(T0)
     publicador = PublicadorEnMemoria()
     monkeypatch.setattr(modulo_router, "reloj_safety", reloj)
+    # Vínculos de cuentas y códigos KRY-… también se leen de la base temporal.
+    monkeypatch.setattr(modulo_router, "AsyncSessionLocal", fabrica)
     aplicacion = FastAPI()
     aplicacion.include_router(modulo_router.router)
     aplicacion.dependency_overrides[modulo_router.obtener_sesion_safety] = sesion_prueba
@@ -453,10 +455,10 @@ def test_publicador_avisa_tambien_a_la_cuidadora_vinculada(monkeypatch):
         enviados.append(kwargs)
 
     async def buscar(portadora_id):
-        return "FAM-3018" if portadora_id == "RKY-7429" else None
+        return ["FAM-3018"] if portadora_id == "RKY-7429" else []
 
     monkeypatch.setattr(modulo_router.ws_manager, "broadcast_to_pair", broadcast_falso)
-    publicador = modulo_router.PublicadorWebSocketSafety(buscar_cuidadora=buscar)
+    publicador = modulo_router.PublicadorWebSocketSafety(buscar_cuidadoras=buscar)
     ahora = datetime.now(timezone.utc)
     eventos = [
         AlertaCaidaDetectada(capsula_id="RKY-7429", portadora_id="RKY-7429", ocurrido_en=ahora, alerta_id="ALR-1", pico_g=3.2),
@@ -485,3 +487,48 @@ def test_estoy_bien_cierra_la_alerta_de_caida_y_avisa_a_la_familia(api):
     assert otra["cancelada"] is False
     assert api.publicador.tipos.count("AlertaCaidaCancelada") == 1
     assert api.post("/rikuy/capsulas/NO-EXISTE/caida/cancelar").status_code == 404
+
+
+def test_publicador_avisa_a_todas_las_cuidadoras_de_las_cuentas_nuevas(monkeypatch):
+    from app.domain.safety.eventos import BotonPanicoActivado
+
+    pares, directos = [], []
+
+    async def broadcast_falso(**kwargs):
+        pares.append(kwargs)
+
+    async def directo_falso(destino, sobre):
+        directos.append((destino, sobre))
+
+    async def buscar(portadora_id):
+        return ["uuid-mama", "uuid-tia"]
+
+    monkeypatch.setattr(modulo_router.ws_manager, "broadcast_to_pair", broadcast_falso)
+    monkeypatch.setattr(modulo_router.ws_manager, "send_to_id", directo_falso)
+    publicador = modulo_router.PublicadorWebSocketSafety(buscar_cuidadoras=buscar)
+    ahora = datetime.now(timezone.utc)
+    asyncio.run(publicador.publicar([BotonPanicoActivado(capsula_id="uuid-cami", portadora_id="uuid-cami", ocurrido_en=ahora, alerta_id="ALR-9")]))
+    assert pares[0]["carrier_id"] == "uuid-cami" and pares[0]["caregiver_id"] == "uuid-mama"
+    assert directos[0][0] == "uuid-tia" and directos[0][1]["type"] == "rikuy.BotonPanicoActivado"
+
+
+def test_cuentas_nuevas_vinculo_y_codigo_de_pulsera(api):
+    import uuid as _uuid
+    from app.infrastructure.persistence.models import AuthUserModel, CareLinkModel
+
+    camila, mama = str(_uuid.uuid4()), str(_uuid.uuid4())
+
+    async def crear():
+        async with modulo_router.AsyncSessionLocal() as sesion:
+            for uid, codigo, usuario in ((camila, "KRY-1111", "cami_t"), (mama, "KRY-2222", "mama_t")):
+                sesion.add(AuthUserModel(id=uid, link_code=codigo, username=usuario, first_name="X", last_name="Y", password_hash="h"))
+            sesion.add(CareLinkModel(id=str(_uuid.uuid4()), carrier_user_id=camila, caregiver_user_id=mama, status="ACTIVE"))
+            await sesion.commit()
+
+    asyncio.run(crear())
+    assert asyncio.run(modulo_router.cuidadoras_vinculadas(camila)) == [mama]
+    assert asyncio.run(modulo_router.resolver_portadora("kry-1111")) == camila
+    assert asyncio.run(modulo_router.resolver_portadora("RKY-7429")) == "RKY-7429"
+    # La pulsera configurada con el código guarda la cápsula con el id de la cuenta.
+    api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "carrier_id": "KRY-1111", "reading_id": "K-1"})
+    assert api.get(f"/rikuy/capsulas/{camila}").status_code == 200
