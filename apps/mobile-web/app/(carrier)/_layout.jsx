@@ -6,11 +6,13 @@ import { CarrierMobileTemplate } from '../../src/presentation/components/templat
 export default function CarrierLayout() {
     const pathname = usePathname();
     const isAssistant = pathname.includes('/assistant');
+    const isCoupon = pathname.includes('/coupon');
+    const isKawsay = ['/kawsay', '/challenges', '/wellness-alert', '/coupon'].some((ruta) => pathname.includes(ruta));
     const router = useRouter();
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const activeTab = ['/route', '/hardware', '/geofences'].some((ruta) => pathname.includes(ruta))
         ? 'route'
-        : pathname.includes('/kawsay')
+        : isKawsay
             ? 'kawsay'
             : pathname.includes('/identity')
                 ? 'identity'
@@ -51,7 +53,7 @@ export default function CarrierLayout() {
         await switchRoleView('caregiver');
         router.replace('/(caregiver)');
     };
-    return (<CarrierMobileTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant} showAssistantLauncher={!isAssistant} encabezadoPropio={pathname.includes('/route')} fondoMenu={activeTab === 'identity' ? '#FFFCF5' : '#F7FAFC'}>
+    return (<CarrierMobileTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant || isCoupon} showAssistantLauncher={!isAssistant} encabezadoPropio={isKawsay || pathname.includes('/route')} fondoMenu={activeTab === 'identity' ? '#FFFCF5' : '#F7FAFC'}>
       <Slot />
     </CarrierMobileTemplate>);
 }

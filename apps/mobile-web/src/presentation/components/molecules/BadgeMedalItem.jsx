@@ -1,42 +1,23 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
-import { BadgePill } from '../atoms/BadgePill.jsx';
-import { CardSurface } from '../atoms/CardSurface.jsx';
-import { Typography } from '../atoms/Typography.jsx';
+import { Medalla } from '../atoms/IconosKawsay.jsx';
+import { TextoFigma } from './AccesoUI.jsx';
+
+/** Insignia de calma. badge: {id, nombre, desbloqueada}. */
 export const BadgeMedalItem = ({ badge }) => {
-    return (<CardSurface tone={badge.unlocked ? 'amber' : 'surface'} radius="miniCard" padding={spacing.md} style={{ opacity: badge.unlocked ? 1 : 0.65 }}>
-      <View style={styles.row}>
-        <Typography variant="h1">{badge.emoji}</Typography>
-        <View style={styles.info}>
-          <View style={styles.header}>
-            <Typography variant="bodyBold" color={colors.nightSlate}>
-              {badge.title}
-            </Typography>
-            <BadgePill label={badge.unlocked ? 'Activa' : 'Por desbloquear'} tone={badge.unlocked ? 'emerald' : 'neutral'}/>
-          </View>
-          <Typography variant="caption" color={colors.mutedText}>
-            {badge.description}
-          </Typography>
+    const estado = badge.desbloqueada ? 'Desbloqueada' : 'En progreso';
+    return (
+        <View style={styles.insignia} accessible accessibilityLabel={`${badge.nombre}: ${estado}`}>
+            <Medalla id={badge.id} desbloqueada={badge.desbloqueada} />
+            <View style={styles.nombre}>
+                <TextoFigma talla={11} alto={13} fuerte color="#163C36" align="center">{badge.nombre}</TextoFigma>
+            </View>
+            <TextoFigma talla={9.5} alto={12} color={badge.desbloqueada ? '#0F766E' : '#405C53'} align="center">{estado}</TextoFigma>
         </View>
-      </View>
-    </CardSurface>);
+    );
 };
+
 const styles = StyleSheet.create({
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-    },
-    info: {
-        flex: 1,
-        gap: 4,
-    },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.sm,
-        flexWrap: 'wrap',
-    },
+    insignia: { width: 88, alignItems: 'center' },
+    nombre: { minHeight: 26, marginTop: -4 },
 });
