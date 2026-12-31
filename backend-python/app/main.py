@@ -18,6 +18,7 @@ from app.interfaces.api.support_router import router as support_router
 from app.interfaces.api.gamification_router import router as gamification_router
 from app.interfaces.api.sync_router import router as sync_router
 from app.interfaces.api.telemetry_router import router as telemetry_router
+from app.interfaces.api.wellness_experience_router import router as wellness_experience_router
 from app.interfaces.api.wellness_router import router as wellness_router
 from app.interfaces.api.ws_router import router as ws_router
 
@@ -63,6 +64,7 @@ app.include_router(assistant_router)
 app.include_router(safety_experience_router)
 app.include_router(geofence_router)
 app.include_router(support_router)
+app.include_router(wellness_experience_router)
 
 
 @app.get("/health", tags=["Health"])

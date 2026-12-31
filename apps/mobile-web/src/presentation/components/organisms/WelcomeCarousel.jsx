@@ -1,8 +1,9 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { colors, spacing } from '../../../infrastructure/theme/tokens.js';
+import { colors, getViewportFormat, spacing } from '../../../infrastructure/theme/tokens.js';
 import { Typography } from '../atoms/Typography.jsx';
+import { useEscalaFigma } from '../atoms/MarcoFigma.jsx';
 
 /**
  * Colores exactos del "Mazo de bienvenida" en Figma (01 · Bienvenida KAYRA).
@@ -53,6 +54,8 @@ const ANCHO_TARJETA_FIGMA = 342;
 const ESPACIO_MAZO = spacing.lg;
 const ESPACIO_PAGINA = spacing.xs;
 /** Margen de la plantilla (AuthOnboardingTemplate usa spacing.lg a cada lado). */
+// Márgenes laterales de la plantilla: 20 + 20 en el teléfono (Figma) y spacing.lg en tablet/escritorio.
+const MARGEN_TELEFONO = 40;
 const MARGEN_PLANTILLA = spacing.lg * 2;
 
 const BotonFlecha = ({ direccion, deshabilitado, onPress }) => {
@@ -79,10 +82,13 @@ export const WelcomeCarousel = ({ diapositivas = DIAPOSITIVAS_BIENVENIDA, onCamb
   const [indice, setIndice] = useState(0);
   const [altoTarjeta, setAltoTarjeta] = useState(0);
   const desplazamiento = useRef(null);
-  const { width: anchoVentana } = useWindowDimensions();
+  // Dentro de MarcoFigma la pantalla mide 390 de ancho aunque el teléfono sea más grande o más chico.
+  const { width: anchoReal } = useWindowDimensions();
+  const anchoVentana = anchoReal / useEscalaFigma();
+  const margen = getViewportFormat(anchoReal) === '9:16' ? MARGEN_TELEFONO : MARGEN_PLANTILLA;
 
   // Medidas fijas en números (Android no respeta bien % dentro de un ScrollView horizontal).
-  const anchoPagina = Math.min(anchoVentana - MARGEN_PLANTILLA, 520);
+  const anchoPagina = Math.min(anchoVentana - margen, 520);
   const anchoTarjeta = Math.min(anchoPagina - spacing.sm * 2, ANCHO_TARJETA_FIGMA + 40);
   const anchoImagen = anchoTarjeta - 20; // 10 px de borde interno a cada lado, como en Figma
   const altoImagen = Math.round((anchoImagen * 195) / 320);
@@ -235,7 +241,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 999,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF', // Figma 01: flechas blancas (no depende de los tokens globales)
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: FIGMA.sombraTarjeta,

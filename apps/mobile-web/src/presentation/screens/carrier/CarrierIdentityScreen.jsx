@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { TEMA_VISUAL_POR_DEFECTO } from '../../../domain/identity/valueObjects.js';
 import { kayraUseCases } from '../../../application/kayraUseCases.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
+import { getViewportFormat } from '../../../infrastructure/theme/tokens.js';
+import { MarcoFigma, useBordesFigma } from '../../components/atoms/MarcoFigma.jsx';
+import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
 import { BotonClaro } from '../../components/atoms/BotonClaro.jsx';
 import { InterruptorKayra } from '../../components/atoms/InterruptorKayra.jsx';
 import { KayraLogo } from '../../components/atoms/KayraLogo.jsx';
@@ -13,6 +16,7 @@ import { TramaOndas } from '../../components/atoms/TramaOndas.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { FondoTemaPersonal } from '../../components/organisms/FondoTemaPersonal.jsx';
 import { SelectorTemaFondo } from '../../components/organisms/SelectorTemaFondo.jsx';
+import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
 import { useIdentity } from '../../hooks/useIdentity.js';
 
 /** Colores exactos de Figma (A4 · Mi ID y privacidad). */
@@ -77,6 +81,12 @@ export const CarrierIdentityScreen = () => {
   const setBanner = useKayraStore((s) => s.setBanner);
   const switchRoleView = useKayraStore((s) => s.switchRoleView);
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  // En el teléfono la pantalla dibuja su propio encabezado y fondo dentro del marco de Figma (390 de ancho).
+  const esTelefono = getViewportFormat(width) === '9:16';
+  const { top } = useBordesFigma();
+  const banner = useAvisoNuevo();
+  const [altoVisible, setAltoVisible] = useState(0);
   const { tema, temasDisponibles, cargarTema, cambiarTema } = useIdentity();
   // El fondo cambia al instante al tocar un tema; el guardado sigue en segundo plano.
   const [temaElegido, setTemaElegido] = useState(null);
@@ -108,10 +118,9 @@ export const CarrierIdentityScreen = () => {
     router.replace('/(caregiver)');
   };
 
-  return (
+  const contenido = (
     <View style={styles.raiz}>
-      <FondoTemaPersonal tema={temaActivo} estilo={styles.fondo} />
-      <View style={styles.trama} pointerEvents="none">
+      <View style={[styles.trama, esTelefono && styles.tramaTelefono]} pointerEvents="none">
         <TramaOndas />
       </View>
 
@@ -168,6 +177,33 @@ export const CarrierIdentityScreen = () => {
       </View>
     </View>
   );
+
+  if (!esTelefono) {
+    return (
+      <View>
+        <FondoTemaPersonal tema={temaActivo} estilo={styles.fondo} />
+        {contenido}
+      </View>
+    );
+  }
+
+  return (
+    <MarcoFigma>
+      <View style={styles.pantalla}>
+        <FondoTemaPersonal tema={temaActivo} />
+        <ScrollView onLayout={({ nativeEvent }) => setAltoVisible(nativeEvent.layout.height)} showsVerticalScrollIndicator={false}>
+          <View style={[styles.vista, { minHeight: altoVisible, paddingTop: top + 4 }]}>
+            {banner ? (
+              <View style={styles.banner}>
+                <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
+              </View>
+            ) : null}
+            {contenido}
+          </View>
+        </ScrollView>
+      </View>
+    </MarcoFigma>
+  );
 };
 
 const styles = StyleSheet.create({
@@ -184,6 +220,21 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: -13,
+  },
+  // Figma: trama en x 255 de un marco de 390 → 17 del borde derecho (la vista ya tiene 20 de margen).
+  tramaTelefono: {
+    right: -3,
+    top: -4,
+  },
+  pantalla: {
+    flex: 1,
+  },
+  vista: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  banner: {
+    marginBottom: 10,
   },
   flex: {
     flex: 1,
