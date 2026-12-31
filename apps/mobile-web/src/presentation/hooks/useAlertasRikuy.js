@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { REACCION } from '../../application/safety/vigilarAlertasRikuy';
 import { safetyComposition } from '../../infrastructure/composition/safetyComposition';
 import { useKayraStore } from '../../infrastructure/storage/useKayraStore.js';
@@ -31,4 +31,12 @@ export const useAlertasRikuy = ({ composicion = safetyComposition } = {}) => {
       },
     });
   }, [composicion, usuarioId, rol, nombrePortadora, setFallModal, setBanner]);
+
+  /** "Estoy bien" de la pantalla 12: cierra la alerta en Rikuy para que la familia sepa que no pasó nada. */
+  const confirmarEstoyBien = useCallback(() => {
+    if (!usuarioId || rol !== 'carrier') return Promise.resolve(null);
+    return composicion.confirmarEstoyBien.ejecutar({ portadoraId: usuarioId }).catch(() => null);
+  }, [composicion, usuarioId, rol]);
+
+  return { confirmarEstoyBien };
 };
