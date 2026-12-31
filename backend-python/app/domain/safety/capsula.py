@@ -7,7 +7,8 @@ Las operaciones registran eventos de dominio que la aplicación extrae después.
 from __future__ import annotations
 
 from collections import deque
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 from typing import Callable, Iterable
 import uuid
 
@@ -32,7 +33,7 @@ from .eventos import (
     WatchdogRestaurado,
 )
 from .geocercas import EvaluadorGeocercas, Geocerca, NivelRiesgo, ResultadoGeocerca
-from .valores import CoordenadaGPS, PatronHaptico, TelemetriaBiometrica, exigir_instante_con_zona
+from .valores import CoordenadaGPS, EstadoLectura, PatronHaptico, TelemetriaBiometrica, exigir_instante_con_zona
 from .watchdog import Transicion, WatchdogContinuidad
 
 LECTURAS_RECORDADAS = 50
@@ -40,6 +41,30 @@ LECTURAS_RECORDADAS = 50
 
 def _generar_id() -> str:
     return uuid.uuid4().hex[:12].upper()
+
+
+VIGENCIA_COMBINADA = timedelta(minutes=2)
+_SIN_DATO = (EstadoLectura.AUSENTE, EstadoLectura.SIN_CONTACTO)
+
+
+def combinar_con_previa(previa: TelemetriaBiometrica | None, nueva: TelemetriaBiometrica) -> TelemetriaBiometrica:
+    """Completa una lectura con lo que la anterior sí traía, si es reciente (≤ 2 min).
+
+    - Una ubicación real (GPS del celular o módulo GPS) no se reemplaza por una de respaldo o por ninguna.
+    - Pulso, SpO₂ y batería de la pulsera no se borran porque el celular envió sólo su posición.
+    """
+    if previa is None or nueva.registrada_en < previa.registrada_en:
+        return nueva
+    if nueva.registrada_en - previa.registrada_en > VIGENCIA_COMBINADA:
+        return nueva
+    cambios: dict = {}
+    sin_posicion_real = nueva.coordenada is None or nueva.coordenada.es_respaldo
+    if sin_posicion_real and previa.coordenada is not None and not previa.coordenada.es_respaldo:
+        cambios["coordenada"] = previa.coordenada
+    for campo in ("frecuencia_cardiaca", "spo2", "bateria"):
+        if getattr(nueva, campo).estado in _SIN_DATO and getattr(previa, campo).estado not in _SIN_DATO:
+            cambios[campo] = getattr(previa, campo)
+    return replace(nueva, **cambios) if cambios else nueva
 
 
 class CapsulaIoT:
@@ -93,10 +118,12 @@ class CapsulaIoT:
         self._lecturas_procesadas.append(telemetria.identificador_lectura)
 
         coordenada = telemetria.coordenada
-        if self.watchdog.registrar_latido(telemetria.registrada_en, coordenada) is Transicion.RESTAURADO:
+        # La pulsera (pulso, batería) y el GPS del celular llegan por separado: se combinan.
+        combinada = combinar_con_previa(self.ultima_telemetria, telemetria)
+        if self.watchdog.registrar_latido(telemetria.registrada_en, combinada.coordenada) is Transicion.RESTAURADO:
             self._restaurar_continuidad(ahora)
         if self.ultima_telemetria is None or telemetria.registrada_en >= self.ultima_telemetria.registrada_en:
-            self.ultima_telemetria = telemetria
+            self.ultima_telemetria = combinada
 
         resultado = self._evaluar_geocercas(coordenada, geocercas, ahora)
         self._evaluar_caida(telemetria, ahora, detector_caida or DetectorCaida())
