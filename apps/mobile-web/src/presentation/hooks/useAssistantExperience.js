@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Vibration } from 'react-native';
-import { resolverIntencionPorVoz } from '../../domain/assistant/sinonimosVoz.js';
+import {
+  normalizarFraseVoz,
+  resolverIntencionPorVoz,
+} from '../../domain/assistant/sinonimosVoz.js';
 import { crearEnvioGesto, ESTADO_ENVIO_GESTO, GESTO } from '../../domain/communication/gestosHapticos.js';
 import { assistantComposition } from '../../infrastructure/composition/assistantComposition.js';
 import { gestosComposition } from '../../infrastructure/composition/gestosComposition.js';
@@ -195,7 +198,7 @@ export const construirMensajeCalidoIntencion = ({
   if (intent === 'NECESITO_CALMA') {
     const vocativo =
       genero === 'masculino' ? 'mi niño' : genero === 'femenino' ? 'mi niña' : 'corazón';
-    return `Estoy contigo, ${vocativo}... Respira despacito... Vamos a tu espacio de calma.`;
+    return `Estoy contigo, ${vocativo}... Respira despacito... Vamos a tu respiración guiada para recuperar tu calma.`;
   }
   if (intent === 'VOLVER_A_CASA') {
     const vocativo =
@@ -206,6 +209,265 @@ export const construirMensajeCalidoIntencion = ({
     return 'Modo silencioso activado... Estoy cuidándote muy cerquita.';
   }
   return 'Aquí estoy contigo... Todo va a estar bien.';
+};
+
+const describirEmocionNatural = (emocion, activeRole) => {
+  const clave = String(emocion || 'Tranquila').trim();
+  if (clave === 'Tranquila') return 'tranquila';
+  if (clave === 'Con energía') return 'con buena energía';
+  if (clave === 'Cansada') return 'un poco cansada';
+  if (clave === 'Quiero hablar') {
+    return activeRole === 'Cuidadora'
+      ? 'con ganas de conversar contigo'
+      : 'con ganas de conversar';
+  }
+  return clave.toLowerCase();
+};
+
+/**
+ * Construye el mensaje cálido de bienvenida cuando la persona regresa automáticamente
+ * al asistente tras completar una rutina en otro módulo (`from=assistant`).
+ */
+export const construirMensajeRetornoAsistente = (completedAction) => {
+  const clave = String(completedAction || '').trim().toLowerCase();
+  if (clave === 'breathing' || clave === 'respiracion') {
+    return '¡Qué bien!... Terminaste tu respiración guiada... ¿Cómo te sientes ahora?';
+  }
+  if (clave === 'chest' || clave === 'reward' || clave === 'coupon') {
+    return '¡Qué alegría!... Abriste tu cofre semanal de bienestar... ¿Cómo te sientes ahora?';
+  }
+  return '¡Qué bien!... Terminaste tu actividad de bienestar... ¿Cómo te sientes ahora?';
+};
+
+/**
+ * Evalúa por reglas locales deterministas (sin LLM externo ni avisos técnicos) las consultas
+ * contextuales de estado, recomendaciones y retos/cupones usando el estado público existente.
+ */
+export const construirRespuestaContextualEstado = ({
+  intencion,
+  activeRole,
+  contexto = {},
+}) => {
+  const nombreCortoPortadora =
+    String(contexto.nombrePortadora || 'Camila').trim().split(/\s+/)[0] || 'Camila';
+  const nombreCuidadora =
+    String(contexto.nombreCuidadora || 'Mamá Elena').trim() || 'Mamá Elena';
+  const emocionProsa = describirEmocionNatural(contexto.emocionReciente, activeRole);
+  const cuponDisponible = Boolean(contexto.cuponDisponible);
+  const cofreAbierto = Boolean(contexto.cofreAbierto);
+  const puntosCalma = Number(contexto.puntosCalma ?? 0);
+  const metaSemanal = Number(contexto.metaSemanal ?? 300);
+  const puntosFaltantes = Math.max(0, metaSemanal - puntosCalma);
+  const rachaDias = Number(contexto.rachaDias ?? 0);
+  const bateria = Number(contexto.bateriaPorcentaje ?? 100);
+  const solicitudesPendientes = Number(contexto.solicitudesPendientesCount ?? 0);
+  const primerReto = contexto.retosPendientes?.[0] || 'Maestro del Respiro';
+
+  if (activeRole === 'Cuidadora') {
+    if (intencion === 'CONSULTAR_RETOS_CUPONES') {
+      if (cuponDisponible) {
+        return Object.freeze({
+          mensaje: `Sí... ${nombreCortoPortadora} tiene un cupón semanal disponible con ${puntosCalma} puntos acumulados... ¿Quieres enviarle un abrazo o llamarla para celebrarlo juntas?`,
+          sugerenciaAccion: Object.freeze({
+            tipo: 'command',
+            intent: 'ENVIAR_ABRAZO',
+            etiqueta: `Enviar abrazo a ${nombreCortoPortadora}`,
+          }),
+        });
+      }
+      if (cofreAbierto) {
+        return Object.freeze({
+          mensaje: `${nombreCortoPortadora} ya canjeó su recompensa semanal con ${puntosCalma} puntos y mantiene ${rachaDias} días de cuidado constante... ¿Quieres enviarle un beso para felicitarla?`,
+          sugerenciaAccion: Object.freeze({
+            tipo: 'command',
+            intent: 'ENVIAR_BESO',
+            etiqueta: `Enviar beso a ${nombreCortoPortadora}`,
+          }),
+        });
+      }
+      return Object.freeze({
+        mensaje: `${nombreCortoPortadora} lleva ${puntosCalma} de ${metaSemanal} puntos y tiene disponible el reto ${primerReto} para desbloquear su cupón semanal... ¿Quieres enviarle un abrazo para animarla?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'command',
+          intent: 'ENVIAR_ABRAZO',
+          etiqueta: `Enviar abrazo a ${nombreCortoPortadora}`,
+        }),
+      });
+    }
+
+    if (intencion === 'CONSULTAR_RECOMENDACION') {
+      if (solicitudesPendientes > 0) {
+        const textoAvisos =
+          solicitudesPendientes === 1
+            ? 'un aviso pendiente'
+            : `${solicitudesPendientes} avisos pendientes`;
+        return Object.freeze({
+          mensaje: `${nombreCortoPortadora} dejó ${textoAvisos}... Te recomiendo atender su solicitud o llamarla un momento... ¿Quieres revisar sus solicitudes ahora?`,
+          sugerenciaAccion: Object.freeze({
+            tipo: 'navigate',
+            destination: 'requests',
+            etiqueta: 'Revisar solicitudes',
+          }),
+        });
+      }
+      if (
+        contexto.emocionReciente === 'Quiero hablar'
+        || contexto.emocionReciente === 'Cansada'
+      ) {
+        return Object.freeze({
+          mensaje: `Hoy ${nombreCortoPortadora} está ${emocionProsa}... Te recomiendo llamarla con calma o enviarle un abrazo de oso... ¿Quieres avisarle ahora?`,
+          sugerenciaAccion: Object.freeze({
+            tipo: 'command',
+            intent: 'SOLICITAR_LLAMADA',
+            etiqueta: `Avisar a ${nombreCortoPortadora}`,
+          }),
+        });
+      }
+      if (cuponDisponible) {
+        return Object.freeze({
+          mensaje: `${nombreCortoPortadora} está ${emocionProsa} hoy y ya tiene un cupón disponible... Te recomiendo felicitarla con un abrazo o un beso... ¿Quieres enviarle un abrazo?`,
+          sugerenciaAccion: Object.freeze({
+            tipo: 'command',
+            intent: 'ENVIAR_ABRAZO',
+            etiqueta: `Enviar abrazo a ${nombreCortoPortadora}`,
+          }),
+        });
+      }
+      return Object.freeze({
+        mensaje: `${nombreCortoPortadora} está ${emocionProsa} hoy y está a solo ${puntosFaltantes} puntos de su cupón semanal... Te recomiendo enviarle un abrazo cariñoso para animar su día... ¿Quieres enviarlo ahora?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'command',
+          intent: 'ENVIAR_ABRAZO',
+          etiqueta: `Enviar abrazo a ${nombreCortoPortadora}`,
+        }),
+      });
+    }
+
+    // CONSULTAR_ESTADO_CONTEXTUAL ("¿cómo está Camila?", "¿cómo está mi hija?")
+    if (contexto.comparteBiometria === false) {
+      return Object.freeze({
+        mensaje: `${nombreCortoPortadora} pausó temporalmente la vista de bienestar... ¿Quieres llamarla o enviarle un abrazo para saludarla?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'command',
+          intent: 'SOLICITAR_LLAMADA',
+          etiqueta: `Avisar a ${nombreCortoPortadora}`,
+        }),
+      });
+    }
+    if (solicitudesPendientes > 0) {
+      const textoAvisos =
+        solicitudesPendientes === 1
+          ? 'tiene una solicitud pendiente para conversar contigo'
+          : `tiene ${solicitudesPendientes} solicitudes pendientes`;
+      return Object.freeze({
+        mensaje: `${nombreCortoPortadora} está ${emocionProsa} hoy y ${textoAvisos}... Su pulsera tiene ${bateria}% de batería... ¿Quieres revisar sus solicitudes o llamarla?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'navigate',
+          destination: 'requests',
+          etiqueta: 'Revisar solicitudes',
+        }),
+      });
+    }
+    if (
+      contexto.emocionReciente === 'Quiero hablar'
+      || contexto.emocionReciente === 'Cansada'
+    ) {
+      return Object.freeze({
+        mensaje: `${nombreCortoPortadora} registró hoy que está ${emocionProsa} y su pulsera tiene ${bateria}% de batería... ¿Quieres llamarla o enviarle un abrazo?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'command',
+          intent: 'SOLICITAR_LLAMADA',
+          etiqueta: `Avisar a ${nombreCortoPortadora}`,
+        }),
+      });
+    }
+    if (cuponDisponible) {
+      return Object.freeze({
+        mensaje: `${nombreCortoPortadora} está ${emocionProsa} hoy y tiene un cupón disponible... Su pulsera cuenta con ${bateria}% de batería... ¿Quieres enviarle un abrazo o llamarla?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'command',
+          intent: 'ENVIAR_ABRAZO',
+          etiqueta: `Enviar abrazo a ${nombreCortoPortadora}`,
+        }),
+      });
+    }
+    return Object.freeze({
+      mensaje: `${nombreCortoPortadora} está ${emocionProsa} hoy, lleva ${rachaDias} días de racha y su pulsera tiene ${bateria}% de batería... ¿Quieres enviarle un abrazo o llamarla?`,
+      sugerenciaAccion: Object.freeze({
+        tipo: 'command',
+        intent: 'ENVIAR_ABRAZO',
+        etiqueta: `Enviar abrazo a ${nombreCortoPortadora}`,
+      }),
+    });
+  }
+
+  // Rol Portadora
+  if (intencion === 'EXPRESAR_BIENESTAR') {
+    return Object.freeze({
+      mensaje: `¡Me alegra muchísimo escucharte más tranquila!... Llevas ${puntosCalma} puntos de calma y ${nombreCuidadora} siempre está contigo... ¿Quieres enviarle un abrazo o volver a tu inicio?`,
+      sugerenciaAccion: Object.freeze({
+        tipo: 'command',
+        intent: 'ENVIAR_ABRAZO',
+        etiqueta: `Enviar abrazo a ${nombreCuidadora}`,
+      }),
+    });
+  }
+
+  if (intencion === 'CONSULTAR_RETOS_CUPONES') {
+    if (cuponDisponible) {
+      return Object.freeze({
+        mensaje: `¡Tienes un cupón semanal disponible!... Acumulaste ${puntosCalma} puntos con ${rachaDias} días de racha... ¿Quieres que vayamos ahora a abrir tu cofre de bienestar?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'navigate',
+          destination: 'kawsay',
+          params: { focus: 'chest' },
+          etiqueta: 'Abrir mi cupón semanal',
+        }),
+      });
+    }
+    if (puntosFaltantes > 0) {
+      return Object.freeze({
+        mensaje: `Llevas ${puntosCalma} de ${metaSemanal} puntos y ${rachaDias} días de racha... Te faltan ${puntosFaltantes} puntos para tu cupón semanal con el reto ${primerReto}... ¿Vamos a tu respiración guiada ahora?`,
+        sugerenciaAccion: Object.freeze({
+          tipo: 'navigate',
+          destination: 'kawsay',
+          params: { focus: 'breathing' },
+          etiqueta: 'Ir a Respiración guiada (+40 pts)',
+        }),
+      });
+    }
+    return Object.freeze({
+      mensaje: `¡Ya cumpliste tu meta semanal con ${puntosCalma} puntos y ${rachaDias} días de racha!... ¿Quieres practicar una respiración guiada para sumar aún más calma?`,
+      sugerenciaAccion: Object.freeze({
+        tipo: 'navigate',
+        destination: 'kawsay',
+        params: { focus: 'breathing' },
+        etiqueta: 'Ir a Respiración guiada',
+      }),
+    });
+  }
+
+  // Portadora: CONSULTAR_ESTADO_CONTEXTUAL o CONSULTAR_RECOMENDACION
+  if (cuponDisponible) {
+    return Object.freeze({
+      mensaje: `Hoy estás ${emocionProsa}, tu pulsera tiene ${bateria}% de batería y tienes un cupón semanal disponible... ¿Quieres ir a abrirlo ahora?`,
+      sugerenciaAccion: Object.freeze({
+        tipo: 'navigate',
+        destination: 'kawsay',
+        params: { focus: 'chest' },
+        etiqueta: 'Abrir mi cupón semanal',
+      }),
+    });
+  }
+  return Object.freeze({
+    mensaje: `Hoy estás ${emocionProsa}, llevas ${puntosCalma} puntos de calma y tu pulsera tiene ${bateria}% de batería... Te recomiendo una respiración guiada para acercarte a tu cupón semanal... ¿Vamos juntas?`,
+    sugerenciaAccion: Object.freeze({
+      tipo: 'navigate',
+      destination: 'kawsay',
+      params: { focus: 'breathing' },
+      etiqueta: 'Ir a Respiración guiada',
+    }),
+  });
 };
 
 /**
@@ -251,18 +513,28 @@ const reproducirSonidoAfectivoNativo = (tipo) => {
  * y aplicando una pausa real de 400 ms (350–450 ms) entre cada parte.
  * Cancela inmediatamente cualquier cola previa cuando la persona elige otra acción.
  */
-const hablarConfirmacionNativa = (mensaje) => {
-  if (!mensaje) return;
+const hablarConfirmacionNativa = (mensaje, { onFinish } = {}) => {
+  if (!mensaje) {
+    onFinish?.();
+    return;
+  }
   const idSesion = limpiarColaVozGlobal();
   AccessibilityInfo.announceForAccessibility(mensaje);
 
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    onFinish?.();
+    return;
+  }
   if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
+    onFinish?.();
     return;
   }
 
   const frases = dividirEnFrasesPausadas(mensaje);
-  if (frases.length === 0) return;
+  if (frases.length === 0) {
+    onFinish?.();
+    return;
+  }
 
   try {
     const synth = window.speechSynthesis;
@@ -298,6 +570,8 @@ const hablarConfirmacionNativa = (mensaje) => {
             temporizadorFraseGlobal = setTimeout(() => {
               reproducirIndice(indice + 1);
             }, PAUSA_ENTRE_FRASES_MS);
+          } else {
+            onFinish?.();
           }
         };
 
@@ -329,15 +603,39 @@ const hablarConfirmacionNativa = (mensaje) => {
       temporizadorFraseGlobal = setTimeout(arrancarUnaVez, 160);
     }
   } catch {
-    // AccessibilityInfo ya anunció el mensaje completo si speechSynthesis falla.
+    onFinish?.();
   }
 };
 
+const FRASES_AFIRMATIVAS_SUGERENCIA = new Set([
+  'si',
+  'si por favor',
+  'si quiero',
+  'claro',
+  'claro que si',
+  'vamos',
+  'dale',
+  'hagamoslo',
+  'esta bien',
+  'bueno',
+]);
+
+const INTENCIONES_CONTEXTUALES_LOCALES = new Set([
+  'CONSULTAR_ESTADO_CONTEXTUAL',
+  'CONSULTAR_RECOMENDACION',
+  'CONSULTAR_RETOS_CUPONES',
+  'EXPRESAR_BIENESTAR',
+]);
+
 /**
  * Hook de A1/B1 con escucha por voz, diccionario de sinónimos en español, conexión
- * con gestos afectivos, respaldo silencioso sin mensajes técnicos y voz pausada expresiva.
+ * con gestos afectivos, consultas contextuales locales, retorno automático tras rutinas
+ * y respaldo silencioso sin mensajes técnicos.
  */
-export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) => {
+export const useAssistantExperience = (
+  role = 'Portadora',
+  { onNavigate, completedAction = null, onConsumeCompleted } = {},
+) => {
   const activeRole = normalizeRole(role);
   const quickCommands = useMemo(() => COMMANDS_BY_ROLE[activeRole], [activeRole]);
   const [viewState, setViewState] = useState('inicio');
@@ -345,6 +643,7 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
   const [isLoading, setIsLoading] = useState(false);
   const [responseMessage, setResponseMessage] = useState('');
   const [voiceConfirmationMessage, setVoiceConfirmationMessage] = useState('');
+  const [contextualReply, setContextualReply] = useState(null);
   const [gestureDelivery, setGestureDelivery] = useState(null);
   const [alertPending, setAlertPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -366,6 +665,32 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
   const silenceTimerRef = useRef(null);
   const gestureTimerRef = useRef(null);
   const sendingRef = useRef(false);
+  const pendingSuggestionRef = useRef(null);
+  const handledCompletedRef = useRef(null);
+  const initialCompletedOnMountRef = useRef(Boolean(completedAction));
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const reanudarEscuchaSilenciosa = useCallback(() => {
+    if (!mountedRef.current || Platform.OS !== 'web') return;
+    const recognition = recognitionRef.current;
+    if (!speechSupportedRef.current || !recognition) return;
+    transcriptRef.current = '';
+    setTranscript('');
+    sendingRef.current = false;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      // Ignora si el reconocimiento ya estaba activo.
+    }
+  }, []);
 
   const announce = useCallback((message) => {
     AccessibilityInfo.announceForAccessibility(message);
@@ -575,10 +900,13 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
       } else {
         Vibration.vibrate([0, 30, 40, 30]);
         hablarConfirmacionNativa(mensajeVozCalido);
-        if (intent === 'VOLVER_A_CASA') onNavigate?.('route');
-        else if (intent === 'NECESITO_CALMA') onNavigate?.('kawsay');
-        else if (intent === 'VER_UBICACION') onNavigate?.('home');
-        else if (intent === 'REVISAR_SOLICITUDES') onNavigate?.('requests');
+        if (intent === 'VOLVER_A_CASA') onNavigate?.('route', { from: 'assistant' });
+        else if (intent === 'NECESITO_CALMA') {
+          onNavigate?.('kawsay', { from: 'assistant', focus: 'breathing' });
+        } else if (intent === 'VER_UBICACION') onNavigate?.('home');
+        else if (intent === 'REVISAR_SOLICITUDES') {
+          onNavigate?.('requests', { from: 'assistant' });
+        }
       }
 
       // Intenta siempre la llamada remota primero; si falla, el adaptador guarda/encola localmente en silencio.
@@ -679,17 +1007,86 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
     [executeCommand],
   );
 
+  const runSuggestedAction = useCallback(
+    (sugerencia = pendingSuggestionRef.current) => {
+      if (!sugerencia) return null;
+      pendingSuggestionRef.current = null;
+      setContextualReply(null);
+      if (sugerencia.tipo === 'navigate') {
+        stopActiveListening();
+        limpiarColaVozGlobal();
+        onNavigate?.(sugerencia.destination, {
+          from: 'assistant',
+          ...(sugerencia.params || {}),
+        });
+        return { navigation: sugerencia.destination };
+      }
+      if (sugerencia.tipo === 'command' && sugerencia.intent) {
+        return executeCommand(sugerencia.intent, sugerencia.params || {});
+      }
+      return null;
+    },
+    [executeCommand, onNavigate, stopActiveListening],
+  );
+
+  const responderConsultaContextual = useCallback(
+    (intencion) => {
+      stopActiveListening();
+      const contexto =
+        assistantComposition.obtenerEstadoContextualAsistente?.() || {};
+      const resultado = construirRespuestaContextualEstado({
+        intencion,
+        activeRole,
+        contexto,
+      });
+      pendingSuggestionRef.current = resultado.sugerenciaAccion || null;
+      setErrorMessage('');
+      setVoiceConfirmationMessage(resultado.mensaje);
+      setResponseMessage(resultado.mensaje);
+      setContextualReply({
+        tipo: 'consulta',
+        intencion,
+        mensaje: resultado.mensaje,
+        sugerenciaAccion: resultado.sugerenciaAccion || null,
+      });
+      if (Platform.OS !== 'web') {
+        try {
+          Vibration.vibrate(25);
+        } catch {
+          // Ignora si el dispositivo móvil restringe vibración.
+        }
+      }
+      hablarConfirmacionNativa(resultado.mensaje, {
+        onFinish: reanudarEscuchaSilenciosa,
+      });
+      return resultado;
+    },
+    [activeRole, reanudarEscuchaSilenciosa, stopActiveListening],
+  );
+
   const executeFreeText = useCallback(
     async (text) => {
+      const normalizada = normalizarFraseVoz(text);
+      if (
+        pendingSuggestionRef.current
+        && FRASES_AFIRMATIVAS_SUGERENCIA.has(normalizada)
+      ) {
+        return runSuggestedAction(pendingSuggestionRef.current);
+      }
+
       const coincidencia = resolverIntencionPorVoz(text, activeRole);
       if (!coincidencia) {
         const destinatario = activeRole === 'Cuidadora' ? 'Camila' : 'mamá';
         const message = `Aquí estoy contigo... Puedes decirme: Avisar a ${destinatario}, Enviar abrazo o Enviar beso.`;
-        hablarConfirmacionNativa(message);
+        hablarConfirmacionNativa(message, {
+          onFinish: reanudarEscuchaSilenciosa,
+        });
         return null;
       }
 
       if (coincidencia.intencion === 'VOLVER') {
+        pendingSuggestionRef.current = null;
+        setContextualReply(null);
         stopActiveListening();
         limpiarColaVozGlobal();
         announce('Volviendo a tu pantalla principal.');
@@ -697,13 +1094,28 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
         return { navigation: 'home' };
       }
 
+      if (INTENCIONES_CONTEXTUALES_LOCALES.has(coincidencia.intencion)) {
+        return responderConsultaContextual(coincidencia.intencion);
+      }
+
+      pendingSuggestionRef.current = null;
+      setContextualReply(null);
       const parameters =
         coincidencia.intencion === 'AVISAR_CIRCULO'
           ? { mensaje: 'Necesito hablar contigo', fraseReconocida: String(text).trim() }
           : { texto: String(text).trim() };
       return executeCommand(coincidencia.intencion, parameters);
     },
-    [activeRole, announce, executeCommand, onNavigate, stopActiveListening],
+    [
+      activeRole,
+      announce,
+      executeCommand,
+      onNavigate,
+      reanudarEscuchaSilenciosa,
+      responderConsultaContextual,
+      runSuggestedAction,
+      stopActiveListening,
+    ],
   );
 
   const dispatchVoiceTranscript = useCallback(async () => {
@@ -858,14 +1270,19 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
       }
     };
 
-    try {
-      recognition.start();
-      setListening(true);
-    } catch {
-      recognitionRef.current = null;
-      speechSupportedRef.current = false;
-      setSpeechStatus('keyboard');
+    if (initialCompletedOnMountRef.current) {
+      // Espera a que termine la locución cálida de bienvenida antes de abrir el micrófono.
       setListening(false);
+    } else {
+      try {
+        recognition.start();
+        setListening(true);
+      } catch {
+        recognitionRef.current = null;
+        speechSupportedRef.current = false;
+        setSpeechStatus('keyboard');
+        setListening(false);
+      }
     }
 
     return () => {
@@ -892,6 +1309,52 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
     [],
   );
 
+  useEffect(() => {
+    const claveCompletada =
+      typeof completedAction === 'string' ? completedAction.trim() : '';
+    if (!claveCompletada) {
+      handledCompletedRef.current = null;
+      return undefined;
+    }
+    if (handledCompletedRef.current === claveCompletada) {
+      return undefined;
+    }
+    handledCompletedRef.current = claveCompletada;
+    initialCompletedOnMountRef.current = false;
+
+    stopActiveListening();
+    const mensajeRetorno = construirMensajeRetornoAsistente(claveCompletada);
+    pendingSuggestionRef.current = null;
+    setViewState('inicio');
+    setErrorMessage('');
+    setVoiceConfirmationMessage(mensajeRetorno);
+    setResponseMessage(mensajeRetorno);
+    setContextualReply({
+      tipo: 'retorno',
+      completado: claveCompletada,
+      mensaje: mensajeRetorno,
+      sugerenciaAccion: null,
+    });
+
+    Vibration.vibrate([0, 35, 45, 55]);
+    reproducirSonidoAfectivoNativo('beso');
+    const temporizador = setTimeout(() => {
+      hablarConfirmacionNativa(mensajeRetorno, {
+        onFinish: reanudarEscuchaSilenciosa,
+      });
+      onConsumeCompleted?.();
+    }, 140);
+
+    return () => {
+      clearTimeout(temporizador);
+    };
+  }, [
+    completedAction,
+    onConsumeCompleted,
+    reanudarEscuchaSilenciosa,
+    stopActiveListening,
+  ]);
+
   const sendQuickAlert = useCallback(
     (message = 'Necesito apoyo, por favor.') =>
       executeCommand('AVISAR_CIRCULO', { mensaje: message }),
@@ -901,8 +1364,10 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
   const returnToHome = useCallback(() => {
     if (gestureTimerRef.current) clearTimeout(gestureTimerRef.current);
     limpiarColaVozGlobal();
+    pendingSuggestionRef.current = null;
     setViewState('inicio');
     setGestureDelivery(null);
+    setContextualReply(null);
     setVoiceConfirmationMessage('');
     setResponseMessage('');
     setErrorMessage('');
@@ -921,6 +1386,7 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
     executeCommand,
     executeFreeText,
     runQuickAction,
+    runSuggestedAction,
     loadGuide,
     sendQuickAlert,
     returnToHome,
@@ -928,6 +1394,7 @@ export const useAssistantExperience = (role = 'Portadora', { onNavigate } = {}) 
     isLoading,
     responseMessage,
     voiceConfirmationMessage,
+    contextualReply,
     gestureDelivery,
     alertPending,
     errorMessage,
