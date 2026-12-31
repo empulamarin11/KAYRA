@@ -36,6 +36,9 @@ const char* WIFI_SSID = "KAYRA_RED_DEMO";
 const char* WIFI_PASS = "kayra2026";
 const char* BACKEND_HOST = "192.168.1.100";
 const uint16_t BACKEND_PORT = 8000;
+// Código de la cuenta de la Portadora: el KRY-XXXX que sale en la app, pantalla "Mi ID".
+// Con ese código el backend guarda las lecturas en su cuenta y le manda a la pulsera
+// los gestos hápticos por /ws/KRY-XXXX. Para la demo sin cuentas se deja "RKY-7429".
 const char* CARRIER_ID = "RKY-7429";
 
 // Pines ESP32-C3
@@ -82,6 +85,7 @@ struct EventoCritico {
 EventoCritico pendiente;
 
 // Coordenadas de respaldo configuradas: no hay módulo GPS, así que se informan como tales.
+// Si la Portadora activa "Usar el GPS de mi celular", Rikuy muestra la del celular y no ésta.
 double currentLat = -0.1807;
 double currentLon = -78.4678;
 
