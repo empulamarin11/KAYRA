@@ -53,7 +53,7 @@ export default function CarrierLayout() {
         await switchRoleView('caregiver');
         router.replace('/(caregiver)');
     };
-    return (<CarrierMobileTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant || isCoupon} showAssistantLauncher={!isAssistant} encabezadoPropio={isKawsay || pathname.includes('/route')} fondoMenu={activeTab === 'identity' ? '#FFFCF5' : '#F7FAFC'}>
+    return (<CarrierMobileTemplate tabs={tabs} activeTab={activeTab} onSelectTab={handleSelectTab} onSwitchRole={handleSwitchRole} immersive={isAssistant || isCoupon} showAssistantLauncher={!isAssistant} encabezadoPropio={isKawsay || pathname.includes('/route') || pathname.includes('/identity')} fondoMenu={activeTab === 'identity' ? '#FFFCF5' : '#F7FAFC'}>
       <Slot />
     </CarrierMobileTemplate>);
 }
