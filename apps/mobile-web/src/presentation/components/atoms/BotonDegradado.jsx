@@ -43,14 +43,11 @@ const styles = StyleSheet.create({
   boton: {
     height: 60,
     borderRadius: 16,
+    backgroundColor: '#116A63',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#115E59',
-    shadowOpacity: 0.24,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 4,
+    boxShadow: '0px 5px 12px rgba(17, 94, 89, 0.24)',
   },
   contenido: {
     flexDirection: 'row',

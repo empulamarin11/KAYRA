@@ -75,7 +75,7 @@ export const GeofencesScreen = () => {
 
   const estado = estadoActual(ruta, nombre);
   return (
-    <PantallaAtmosfera id="atmosferaZonas" titulo="Zonas seguras" subtitulo="" conMarca volverA="Cápsula" onVolver={() => (router.canGoBack() ? router.back() : router.replace('/(carrier)/hardware'))}>
+    <PantallaAtmosfera id="atmosferaZonas" titulo="Zonas seguras" subtitulo="" conMarca volverA="Cápsula" onVolver={() => (router.canGoBack() ? router.back() : router.replace('/(carrier)/route'))}>
       <View style={[styles.estado, { backgroundColor: estado.fondo }]} accessibilityLiveRegion="polite">
         <estado.Icono size={18} color={estado.color} />
         <Typography variant="bodyBold" color={estado.color} style={styles.flex} numberOfLines={2}>{estado.texto}</Typography>

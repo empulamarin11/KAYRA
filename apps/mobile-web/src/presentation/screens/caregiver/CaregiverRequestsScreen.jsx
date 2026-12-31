@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { agruparSolicitudes, momentoCorto, tratoFamiliar } from '../../../domain/communication/solicitudesCuidado.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
@@ -13,6 +12,8 @@ import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
 import { BotonSuave, FIGMA_ACCESO, TarjetaAcceso, TextoFigma } from '../../components/molecules/AccesoUI.jsx';
 import { ActiveRequestCard } from '../../components/organisms/ActiveRequestCard.jsx';
 import { FondoAcceso } from '../../components/organisms/FondoAcceso.jsx';
+import { MarcoFigma, useBordesFigma } from '../../components/atoms/MarcoFigma.jsx';
+import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
 
 const COLORES_FONDO = ['#EEFDF7', '#F2FBF9', '#F6F9E3'];
 const EVENTOS_VISIBLES = 3;
@@ -21,14 +22,15 @@ const EVENTOS_VISIBLES = 3;
 export const CaregiverRequestsScreen = () => {
     const router = useRouter();
     const { width } = useWindowDimensions();
-    const { top } = useSafeAreaInsets();
+    const { top } = useBordesFigma();
     // En el teléfono esta pantalla dibuja su propio encabezado; en tablet y escritorio lo pone la plantilla.
     const esTelefono = getViewportFormat(width) === '9:16';
-    const banner = useKayraStore((s) => s.banner);
+    const banner = useAvisoNuevo();
     const setBanner = useKayraStore((s) => s.setBanner);
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const { carrier, caregiver, care_requests: solicitudes, timeline } = useKayraStore((s) => s.snapshot);
     const acceptCareRequest = useKayraStore((s) => s.acceptCareRequest);
+    const [altoVisible, setAltoVisible] = useState(0);
     const [avisoLlamada, setAvisoLlamada] = useState(null);
 
     const { total, llamada, ruta } = agruparSolicitudes(solicitudes);
@@ -130,24 +132,31 @@ export const CaregiverRequestsScreen = () => {
                     );
                 })}
             </TarjetaAcceso>
-
-            <BotonSuave etiqueta="Abrir Círculo de cuidado" color={FIGMA_ACCESO.textoFuerte} onPress={() => router.push('/(caregiver)/circle')} style={styles.circulo} />
         </>
     );
+    // No está en Figma: en el teléfono queda debajo de la primera vista, al deslizar.
+    const accesoCirculo = (
+        <BotonSuave etiqueta="Abrir Círculo de cuidado" color={FIGMA_ACCESO.textoFuerte} onPress={() => router.push('/(caregiver)/circle')} style={styles.circulo} />
+    );
 
-    if (!esTelefono) return <View>{contenido}</View>;
+    if (!esTelefono) return <View>{contenido}{accesoCirculo}</View>;
     return (
-        <View style={styles.pantalla}>
-            <FondoAcceso id="fondoSolicitudes" colores={COLORES_FONDO} />
-            <ScrollView contentContainerStyle={[styles.desplazable, { paddingTop: top + 9 }]} showsVerticalScrollIndicator={false}>
-                {banner ? (
-                    <View style={styles.aviso}>
-                        <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
+        <MarcoFigma>
+            <View style={styles.pantalla}>
+                <FondoAcceso id="fondoSolicitudes" colores={COLORES_FONDO} />
+                <ScrollView onLayout={({ nativeEvent }) => setAltoVisible(nativeEvent.layout.height)} contentContainerStyle={styles.desplazable} showsVerticalScrollIndicator={false}>
+                    <View style={{ minHeight: altoVisible, paddingTop: top + 9 }}>
+                        {banner ? (
+                            <View style={styles.aviso}>
+                                <AlertBanner tone={banner.tone} title={banner.title} message={banner.message} onDismiss={() => setBanner(null)} />
+                            </View>
+                        ) : null}
+                        {contenido}
                     </View>
-                ) : null}
-                {contenido}
-            </ScrollView>
-        </View>
+                    {accesoCirculo}
+                </ScrollView>
+            </View>
+        </MarcoFigma>
     );
 };
 
@@ -163,10 +172,9 @@ const styles = StyleSheet.create({
     fila: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 17, marginBottom: 5 },
     cambiarRol: { minHeight: 28, height: 28, flexDirection: 'row', gap: 3, borderWidth: 0, borderRadius: 14, paddingHorizontal: 13, backgroundColor: '#E6F2EE' },
     contador: { minWidth: 107, height: 28, marginRight: 8, paddingHorizontal: 18, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFBEB' },
-    actividad: { gap: 6, marginTop: 18, paddingTop: 14, paddingLeft: 11, paddingRight: 19, paddingBottom: 20 },
+    actividad: { minHeight: 177, gap: 6, marginTop: 18, paddingTop: 14, paddingLeft: 11, paddingRight: 19, paddingBottom: 20 },
     actividadTitulo: { marginLeft: 4, marginBottom: 6 },
     evento: { minHeight: 35, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: FIGMA_ACCESO.campo },
     eventoPositivo: { backgroundColor: '#E7F7EF' },
-    // No está en Figma: queda al final de la lista porque es el acceso a esa pantalla.
-    circulo: { marginTop: 44 },
+    circulo: { marginTop: 18 },
 });

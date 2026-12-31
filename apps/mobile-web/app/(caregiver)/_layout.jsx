@@ -10,7 +10,7 @@ export default function CaregiverLayout() {
     const router = useRouter();
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const pendingCount = useKayraStore((s) => s.snapshot.care_requests.filter((r) => r.status === 'pending').length);
-    const activeTab = pathname.includes('/requests')
+    const activeTab = ['/requests', '/circle'].some((ruta) => pathname.includes(ruta))
         ? 'requests'
         : pathname.includes('/link')
             ? 'link'
