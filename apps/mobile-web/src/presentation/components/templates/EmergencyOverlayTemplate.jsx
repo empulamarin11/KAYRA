@@ -7,7 +7,7 @@ import { IoTSimulatorDrawer } from '../organisms/IoTSimulatorDrawer.jsx';
 import { useAlertasRikuy } from '../../hooks/useAlertasRikuy.js';
 export const EmergencyOverlayTemplate = () => {
     // Alertas en vivo de la pulsera: caída → cuenta regresiva (Camila) o aviso (Mamá Elena).
-    useAlertasRikuy();
+    const { confirmarEstoyBien } = useAlertasRikuy();
     const fallVisible = useKayraStore((s) => s.fallModalVisible);
     const fallSeconds = useKayraStore((s) => s.fallCountdownSeconds);
     const setFallModal = useKayraStore((s) => s.setFallModal);
@@ -19,6 +19,7 @@ export const EmergencyOverlayTemplate = () => {
     return (<>
       <EmergencyCountdownModal visible={fallVisible} initialSeconds={fallSeconds} locationLabel={locationLabel} onCancelSafe={() => {
             setFallModal(false);
+            confirmarEstoyBien();
             setBanner({
                 id: `safe-${Date.now()}`,
                 tone: 'emerald',
