@@ -8,6 +8,7 @@ el ``lifespan`` para que el watchdog expire solo.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 from typing import AsyncIterator, Awaitable, Callable, Optional, Sequence
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -34,7 +35,7 @@ from app.domain.safety.eventos import EventoSafety
 from app.domain.safety.lenguaje import CapsulaIoT
 from app.infrastructure.persistence import safety_experience_models  # noqa: F401  (registra las tablas rikuy_*)
 from app.infrastructure.persistence.database import AsyncSessionLocal
-from app.infrastructure.persistence.models import CarrierModel
+from app.infrastructure.persistence.models import AuthUserModel, CareLinkModel, CarrierModel
 from app.infrastructure.persistence.safety_experience_sqlite import SqliteUnidadTrabajoSafety
 from app.infrastructure.realtime.ws_manager import ws_manager
 from app.interfaces.api.safety_experience_schemas import (
@@ -54,39 +55,75 @@ router = APIRouter(prefix="/rikuy", tags=["Rikuy · Safety"])
 
 
 # ============================================================ adaptadores y composición
-BuscarCuidadora = Callable[[str], Awaitable[Optional[str]]]
+BuscarCuidadoras = Callable[[str], Awaitable[list[str]]]
 
 
-async def cuidadora_vinculada(portadora_id: str) -> Optional[str]:
-    """Cuidadora vinculada a la Portadora (VinculoFamiliar), o ``None`` si aún no hay vínculo."""
+async def resolver_portadora(identificador: str) -> str:
+    """La pulsera puede venir configurada con el código de la cuenta (KRY-XXXX). Rikuy guarda la
+    cápsula con el id de la cuenta, que es el mismo con el que la app abre su WebSocket.
+    Un id que no es un código (cuenta nueva o demo RKY-7429) se deja tal cual."""
     try:
         async with AsyncSessionLocal() as sesion:
             resultado = await sesion.execute(
+                select(AuthUserModel.id).where(AuthUserModel.link_code == identificador.strip().upper())
+            )
+            return resultado.scalar_one_or_none() or identificador
+    except Exception:  # sin tabla de cuentas legible, se usa el id recibido
+        return identificador
+
+
+async def cuidadoras_vinculadas(portadora_id: str) -> list[str]:
+    """Cuidadoras vinculadas a la Portadora: vínculos de las cuentas nuevas (care_links ACTIVE)
+    y el vínculo de la demo (carriers.paired_caregiver_id). Sin vínculo, lista vacía."""
+    destinos: list[str] = []
+    try:
+        async with AsyncSessionLocal() as sesion:
+            vinculos = await sesion.execute(
+                select(CareLinkModel.caregiver_user_id).where(
+                    CareLinkModel.carrier_user_id == portadora_id, CareLinkModel.status == "ACTIVE"
+                )
+            )
+            destinos.extend(c for c in vinculos.scalars().all() if c)
+            demo = await sesion.execute(
                 select(CarrierModel.paired_caregiver_id).where(CarrierModel.unique_id == portadora_id)
             )
-            return resultado.scalar_one_or_none()
+            pareja = demo.scalar_one_or_none()
+            if pareja:
+                destinos.append(pareja)
     except Exception:  # sin vínculo legible, el evento igual llega a la Portadora
-        return None
+        pass
+    return list(dict.fromkeys(destinos))
 
 
 class PublicadorWebSocketSafety(PublicadorEventosSafetyPort):
-    """Entrega cada evento a la Portadora y a su Cuidadora vinculada (Mamá Elena)."""
+    """Entrega cada evento a la Portadora y a todas sus Cuidadoras vinculadas (Mamá Elena)."""
 
-    def __init__(self, buscar_cuidadora: BuscarCuidadora = cuidadora_vinculada) -> None:
-        self._buscar_cuidadora = buscar_cuidadora
+    def __init__(self, buscar_cuidadoras: BuscarCuidadoras = cuidadoras_vinculadas) -> None:
+        self._buscar_cuidadoras = buscar_cuidadoras
 
     async def publicar(self, eventos: Sequence[EventoSafety]) -> None:
-        cuidadoras: dict[str, Optional[str]] = {}
+        cuidadoras: dict[str, list[str]] = {}
         for evento in eventos:
             try:
                 if evento.portadora_id not in cuidadoras:
-                    cuidadoras[evento.portadora_id] = await self._buscar_cuidadora(evento.portadora_id)
+                    cuidadoras[evento.portadora_id] = await self._buscar_cuidadoras(evento.portadora_id)
+                destinos = cuidadoras[evento.portadora_id]
+                tipo = f"rikuy.{evento.tipo}"
+                carga = {"version": evento.version, **evento.carga()}
                 await ws_manager.broadcast_to_pair(
                     carrier_id=evento.portadora_id,
-                    caregiver_id=cuidadoras[evento.portadora_id],
-                    event_type=f"rikuy.{evento.tipo}",
-                    payload={"version": evento.version, **evento.carga()},
+                    caregiver_id=destinos[0] if destinos else None,
+                    event_type=tipo,
+                    payload=carga,
                 )
+                for otra in destinos[1:]:  # más de una cuidadora: cada una recibe el mismo sobre
+                    await ws_manager.send_to_id(otra, {
+                        "type": tipo,
+                        "carrier_id": evento.portadora_id,
+                        "caregiver_id": otra,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "payload": carga,
+                    })
             except Exception:  # la entrega en vivo nunca debe deshacer lo ya confirmado
                 continue
 
@@ -167,6 +204,7 @@ async def registrar_telemetria(
     publicador: PublicadorEventosSafetyPort = Depends(obtener_publicador),
 ):
     caso = _componer(RegistrarTelemetriaRikuy, sesion, publicador)
+    dto = dto.model_copy(update={"carrier_id": await resolver_portadora(dto.carrier_id)})
     try:
         telemetria = a_telemetria_dominio(dto, caso.reloj.ahora())
     except ValueError as error:
