@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { REACCION } from '../../application/safety/vigilarAlertasRikuy';
 import { safetyComposition } from '../../infrastructure/composition/safetyComposition';
 import { useKayraStore } from '../../infrastructure/storage/useKayraStore.js';
+import { usePortadoraActiva } from './usePortadoraActiva.js';
 
 /**
  * Hook global de alertas Rikuy (Integrante 2). Mientras la app está abierta escucha la cápsula:
@@ -12,7 +13,8 @@ import { useKayraStore } from '../../infrastructure/storage/useKayraStore.js';
 export const useAlertasRikuy = ({ composicion = safetyComposition } = {}) => {
   const usuarioId = useKayraStore((s) => (s.isAuthenticated ? s.activeUserId : null));
   const rol = useKayraStore((s) => s.activeRole);
-  const nombrePortadora = useKayraStore((s) => s.snapshot?.carrier?.full_name?.split(' ')[0] || 'Camila');
+  const { nombre } = usePortadoraActiva({ composicion });
+  const nombrePortadora = nombre?.split(' ')[0] || 'Camila';
   const setFallModal = useKayraStore((s) => s.setFallModal);
   const setBanner = useKayraStore((s) => s.setBanner);
 

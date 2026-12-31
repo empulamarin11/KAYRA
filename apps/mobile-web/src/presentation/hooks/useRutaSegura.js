@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { distanciaHaversineMetros } from '../../domain/safety/valueObjects';
 import { safetyComposition } from '../../infrastructure/composition/safetyComposition';
 import { useKayraStore } from '../../infrastructure/storage/useKayraStore.js';
+import { usePortadoraActiva } from './usePortadoraActiva.js';
 
 /** Puntos del recorrido que se guardan y distancia mínima entre dos para no dibujar el ruido del GPS. */
 const MAX_PUNTOS_RECORRIDO = 40;
@@ -24,7 +25,7 @@ const sumarAlRecorrido = (recorrido, ruta) => {
  * @param {{composicion?: object, intervaloMs?: number}} [opciones] - Composición falsa para pruebas e intervalo de respaldo.
  */
 export const useRutaSegura = ({ composicion = safetyComposition, intervaloMs = 15000 } = {}) => {
-  const portadoraId = useKayraStore((estado) => estado.snapshot?.carrier?.unique_id ?? null);
+  const { portadoraId, nombre: nombrePortadora } = usePortadoraActiva({ composicion });
   const usuarioId = useKayraStore((estado) => (estado.isAuthenticated ? estado.activeUserId : null));
   // Si el snapshot demo cambia (por ejemplo, el simulador corta la señal), se vuelve a consultar.
   const estadoDemo = useKayraStore((estado) => estado.snapshot?.watchdog?.status ?? null);
@@ -80,5 +81,5 @@ export const useRutaSegura = ({ composicion = safetyComposition, intervaloMs = 1
     return seguir.call(composicion.consultarRutaSegura, { portadoraId, usuarioId, alActualizar: recibir, alFallar: fallar });
   }, [composicion, portadoraId, usuarioId, recibir, fallar]);
 
-  return { ruta, recorrido, cargando, error, actualizar };
+  return { ruta, recorrido, cargando, error, actualizar, portadoraId, nombrePortadora };
 };

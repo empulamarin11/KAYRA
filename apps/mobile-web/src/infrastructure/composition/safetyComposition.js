@@ -4,6 +4,7 @@
  */
 
 import { ConfirmarEstoyBien } from '../../application/safety/confirmarEstoyBien';
+import { ResolverPortadora } from '../../application/safety/resolverPortadora';
 import { ConsultarRutaSegura } from '../../application/safety/consultarRutaSegura';
 import { SimularEventoCapsula } from '../../application/safety/simularEventoCapsula';
 import { VigilarAlertasRikuy } from '../../application/safety/vigilarAlertasRikuy';
@@ -25,6 +26,7 @@ export const crearComposicionSafety = (dependencias = {}) => {
     consultarRutaSegura: new ConsultarRutaSegura({ repositorioRikuy, lecturasEnVivo: alertas }),
     simularEventoCapsula: new SimularEventoCapsula({ repositorioRikuy }),
     confirmarEstoyBien: new ConfirmarEstoyBien({ repositorioRikuy }),
+    resolverPortadora: new ResolverPortadora({ repositorioRikuy }),
     vigilarAlertasRikuy: new VigilarAlertasRikuy({ alertas }),
   });
 };

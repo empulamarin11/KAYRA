@@ -11,6 +11,7 @@ import { BotonPrincipalAcceso, BotonSuave, FIGMA_ACCESO } from '../../components
 import { GeofenceEditorPanel, nivelZona } from '../../components/organisms/GeofenceEditorPanel.jsx';
 import { PantallaAtmosfera } from '../../components/templates/PantallaAtmosfera.jsx';
 import { useGeofences } from '../../hooks/useGeofences.js';
+import { usePortadoraActiva } from '../../hooks/usePortadoraActiva.js';
 import { useRutaSegura } from '../../hooks/useRutaSegura.js';
 
 /** Sólo la zona peligrosa genera aviso a la familia (así lo hace el backend de Rikuy). */
@@ -36,7 +37,8 @@ export const GeofencesScreen = () => {
   const router = useRouter();
   const carrier = useKayraStore((s) => s.snapshot.carrier);
   const nombre = carrier.full_name.split(' ')[0];
-  const { zonas, sonDemo, guardando, error, guardar } = useGeofences(carrier.unique_id);
+  const { portadoraId } = usePortadoraActiva();
+  const { zonas, sonDemo, guardando, error, guardar } = useGeofences(portadoraId);
   const { ruta, actualizar } = useRutaSegura();
   // null = lista (07); 'nueva' o una zona = formulario (07B).
   const [editando, setEditando] = useState(null);
