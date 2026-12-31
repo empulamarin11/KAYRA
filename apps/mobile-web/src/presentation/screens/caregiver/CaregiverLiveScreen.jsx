@@ -9,16 +9,17 @@ import { CardSurface } from '../../components/atoms/CardSurface.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { HeaderGreeting } from '../../components/molecules/HeaderGreeting.jsx';
 import { IdSyncBadge } from '../../components/molecules/IdSyncBadge.jsx';
-import { InteractiveGeoMap } from '../../components/organisms/InteractiveGeoMap.jsx';
-import { useGeofences } from '../../hooks/useGeofences.js';
+import { RutaSeguraMap } from '../../components/organisms/RutaSeguraMap.jsx';
+import { useRutaSegura } from '../../hooks/useRutaSegura.js';
 export const CaregiverLiveScreen = () => {
     const { width } = useWindowDimensions();
     const format = getViewportFormat(width);
     const isWide = format !== '9:16';
     const snapshot = useKayraStore((s) => s.snapshot);
-    const { zonas } = useGeofences(snapshot.carrier.unique_id);
     const sendAffectionTouch = useKayraStore((s) => s.sendAffectionTouch);
     const [touchSentPulse, setTouchSentPulse] = useState(false);
+    // Mapa familiar (Integrante 2): ubicación de la pulsera en tiempo real vía Rikuy.
+    const { ruta, recorrido } = useRutaSegura();
     const handleTouch = async () => {
         setTouchSentPulse(true);
         await sendAffectionTouch();
@@ -32,7 +33,7 @@ export const CaregiverLiveScreen = () => {
 
       <View style={[styles.columns, isWide && styles.columnsWide]}>
         <View style={[styles.col, isWide && { flex: 1.25 }]}>
-          <InteractiveGeoMap telemetry={snapshot.telemetry} geofences={zonas} watchdogStatus={snapshot.watchdog.status} carrierName={snapshot.carrier.full_name}/>
+          <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={snapshot.carrier.full_name.split(' ')[0]} vista="cuidadora"/>
         </View>
 
         <View style={[styles.col, isWide && { flex: 0.9 }]}>

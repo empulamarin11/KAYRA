@@ -179,6 +179,21 @@ class ConsultarCapsulaRikuy(_CasoDeUsoSafety):
         return capsula
 
 
+class CancelarCaidaRikuy(_CasoDeUsoSafety):
+    """Pantalla 12 · "Estoy bien": cierra la alerta de caída y avisa a la familia que todo está bien."""
+
+    async def ejecutar(self, capsula_id: str) -> tuple[CapsulaIoT, str | None]:
+        capsula = await self.uow.capsulas.obtener(capsula_id)
+        if capsula is None:
+            raise CapsulaNoEncontrada(capsula_id)
+        alerta_id = capsula.cancelar_caida(self.reloj.ahora())
+        eventos = capsula.extraer_eventos()
+        if alerta_id:
+            await self.uow.capsulas.guardar(capsula)
+        await self._confirmar_y_publicar(eventos)
+        return capsula, alerta_id
+
+
 class GestionarGeocercas(_CasoDeUsoSafety):
     async def listar(self, portadora_id: str) -> list[Geocerca]:
         return await self.uow.geocercas.listar(portadora_id)

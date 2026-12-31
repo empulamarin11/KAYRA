@@ -43,7 +43,7 @@ export const CarrierRouteScreen = () => {
   const [altoVisible, setAltoVisible] = useState(0);
   const banner = useAvisoNuevo();
   const setBanner = useKayraStore((s) => s.setBanner);
-  const { ruta: rutaConsultada, error } = useRutaSegura();
+  const { ruta: rutaConsultada, recorrido, error } = useRutaSegura();
   const portadoraId = useKayraStore((s) => s.snapshot?.carrier?.unique_id);
   const { zonas, sonDemo } = useGeofences(portadoraId);
   // Si la Portadora ya configuró sus zonas, el mapa muestra esas y no las de demostración.
@@ -80,7 +80,7 @@ export const CarrierRouteScreen = () => {
         <IconoCambio color={colors.primaryTeal} />
       </BotonClaro>
 
-      <RutaSeguraMap ruta={ruta} nombrePortadora={nombrePortadora} esDemostracion={sonDemo && !ruta?.enVivo} estilo={[styles.mapa, esTelefono && styles.mapaTelefono]} />
+      <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={nombrePortadora} esDemostracion={sonDemo && !ruta?.enVivo} estilo={[styles.mapa, esTelefono && styles.mapaTelefono]} />
 
       {sinSenal ? (
         <View style={styles.aviso} accessibilityRole="alert">

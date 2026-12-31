@@ -3,8 +3,11 @@
  * La presentación recibe capacidades listas sin conocer REST ni la ACL. Mismo estilo que identityComposition.js.
  */
 
+import { ConfirmarEstoyBien } from '../../application/safety/confirmarEstoyBien';
 import { ConsultarRutaSegura } from '../../application/safety/consultarRutaSegura';
 import { SimularEventoCapsula } from '../../application/safety/simularEventoCapsula';
+import { VigilarAlertasRikuy } from '../../application/safety/vigilarAlertasRikuy';
+import { RikuyAlertasWebSocket } from '../api/RikuyAlertasWebSocket';
 import { RikuyApiAdapter } from '../api/RikuyApiAdapter';
 import { useKayraStore } from '../storage/useKayraStore.js';
 
@@ -17,9 +20,12 @@ export const crearComposicionSafety = (dependencias = {}) => {
     obtenerSnapshotRespaldo: () => useKayraStore.getState().snapshot,
     ...dependencias,
   });
+  const alertas = dependencias.alertas ?? new RikuyAlertasWebSocket();
   return Object.freeze({
-    consultarRutaSegura: new ConsultarRutaSegura({ repositorioRikuy }),
+    consultarRutaSegura: new ConsultarRutaSegura({ repositorioRikuy, lecturasEnVivo: alertas }),
     simularEventoCapsula: new SimularEventoCapsula({ repositorioRikuy }),
+    confirmarEstoyBien: new ConfirmarEstoyBien({ repositorioRikuy }),
+    vigilarAlertasRikuy: new VigilarAlertasRikuy({ alertas }),
   });
 };
 

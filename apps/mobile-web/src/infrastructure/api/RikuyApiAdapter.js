@@ -140,6 +140,17 @@ export class RikuyApiAdapter extends RikuyRepositoryPort {
     return (this.obtenerSnapshotRespaldo()?.geofences || []).map(geocercaDesdeSnapshot);
   }
 
+  async cancelarCaida(capsulaId) {
+    try {
+      const json = await this.apiClient.request(`/rikuy/capsulas/${encodeURIComponent(capsulaId)}/caida/cancelar`, { method: 'POST' });
+      return Object.freeze({ cancelada: Boolean(json.cancelada), alertaId: json.alerta_id ?? null });
+    } catch (error) {
+      // Sin cápsula registrada o sin red: la pantalla igual se cierra; no hay alerta que cerrar en Rikuy.
+      if (esNoEncontrado(error) || esErrorDeRed(error)) return Object.freeze({ cancelada: false, alertaId: null });
+      throw error;
+    }
+  }
+
   async registrarLectura(lectura) {
     try {
       await this.apiClient.request('/rikuy/telemetria', { method: 'POST', body: JSON.stringify(lecturaARikuy(lectura)) });
