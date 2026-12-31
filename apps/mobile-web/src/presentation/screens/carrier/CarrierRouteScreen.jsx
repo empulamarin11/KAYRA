@@ -17,6 +17,7 @@ import { RutaSeguraMap } from '../../components/organisms/RutaSeguraMap.jsx';
 import { MarcoFigma, useBordesFigma } from '../../components/atoms/MarcoFigma.jsx';
 import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
 import { useGeofences } from '../../hooks/useGeofences.js';
+import { usePortadoraActiva } from '../../hooks/usePortadoraActiva.js';
 import { useRutaSegura } from '../../hooks/useRutaSegura.js';
 
 /** Colores y medidas del Figma A2 · Mi ruta segura (nodo 1:1807). */
@@ -44,7 +45,7 @@ export const CarrierRouteScreen = () => {
   const banner = useAvisoNuevo();
   const setBanner = useKayraStore((s) => s.setBanner);
   const { ruta: rutaConsultada, recorrido, error } = useRutaSegura();
-  const portadoraId = useKayraStore((s) => s.snapshot?.carrier?.unique_id);
+  const { portadoraId } = usePortadoraActiva();
   const { zonas, sonDemo } = useGeofences(portadoraId);
   // Si la Portadora ya configuró sus zonas, el mapa muestra esas y no las de demostración.
   const ruta = useMemo(
