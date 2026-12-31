@@ -532,3 +532,17 @@ def test_cuentas_nuevas_vinculo_y_codigo_de_pulsera(api):
     # La pulsera configurada con el código guarda la cápsula con el id de la cuenta.
     api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "carrier_id": "KRY-1111", "reading_id": "K-1"})
     assert api.get(f"/rikuy/capsulas/{camila}").status_code == 200
+
+
+def test_gps_del_celular_y_pulsera_se_combinan(api):
+    """El celular manda la posición real; la pulsera, pulso y batería. Ninguno borra lo del otro."""
+    api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "P-1", "location_source": "respaldo_configurado"})
+    celular = {"carrier_id": "RKY-7429", "reading_id": "T-1", "latitude": -0.2105, "longitude": -78.489,
+               "location_source": "telefono", "location_accuracy_m": 6}
+    sensores = api.post("/rikuy/telemetria", json=celular).json()["capsula"]["sensores"]
+    assert sensores["coordenada"]["origen"] == "telefono" and sensores["coordenada"]["es_respaldo"] is False
+    assert sensores["frecuencia_cardiaca"]["valor"] == 78 and sensores["bateria"]["valor"] == 80
+    # La pulsera vuelve a mandar su punto de respaldo: el mapa sigue mostrando el GPS del celular.
+    sensores = api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "P-2", "heart_rate_bpm": 90,
+                                                   "location_source": "respaldo_configurado"}).json()["capsula"]["sensores"]
+    assert sensores["coordenada"]["origen"] == "telefono" and sensores["frecuencia_cardiaca"]["valor"] == 90
