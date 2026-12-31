@@ -140,6 +140,18 @@ export class RikuyApiAdapter extends RikuyRepositoryPort {
     return (this.obtenerSnapshotRespaldo()?.geofences || []).map(geocercaDesdeSnapshot);
   }
 
+  async buscarPortadoraVinculada(cuidadoraId) {
+    try {
+      const vinculos = await this.apiClient.request('/api/linking/links', { headers: { 'X-User-Id': cuidadoraId } });
+      // ACL: de la lista de vínculos sólo interesa a quién cuida esta persona.
+      const lista = Array.isArray(vinculos) ? vinculos : (vinculos?.links ?? []);
+      const cuidado = lista.find((v) => v.role === 'caregiver' && v.status === 'ACTIVE' && v.peer_user_id);
+      return cuidado ? Object.freeze({ id: String(cuidado.peer_user_id), nombre: cuidado.peer_name || '' }) : null;
+    } catch {
+      return null; // cuenta demo (FAM-…) o sin red: se usa la Portadora de respaldo
+    }
+  }
+
   async cancelarCaida(capsulaId) {
     try {
       const json = await this.apiClient.request(`/rikuy/capsulas/${encodeURIComponent(capsulaId)}/caida/cancelar`, { method: 'POST' });
