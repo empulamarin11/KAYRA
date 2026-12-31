@@ -21,6 +21,7 @@ from .alertas import (
 )
 from .deteccion_caida import DetectorCaida, EstadoCaida
 from .eventos import (
+    AlertaCaidaCancelada,
     AlertaCaidaDetectada,
     AlertaGeocercaActivada,
     BotonPanicoActivado,
@@ -161,6 +162,18 @@ class CapsulaIoT:
             if alerta.tipo is TipoAlerta.WATCHDOG:
                 alerta.cerrar()
         self._registrar(WatchdogRestaurado, ahora, segundos_sin_latido=0)
+
+    def cancelar_caida(self, ahora: datetime) -> str | None:
+        """La Portadora confirmó "Estoy bien": cierra la alerta de caída abierta más reciente.
+        Devuelve su identificador, o None si no había ninguna abierta (no inventa eventos)."""
+        exigir_instante_con_zona(ahora, "ahora")
+        abiertas = [a for a in self.alertas if a.tipo is TipoAlerta.CAIDA and a.estado is not EstadoAlerta.CERRADA]
+        if not abiertas:
+            return None
+        alerta = max(abiertas, key=lambda a: a.creada_en)
+        alerta.cerrar()
+        self._registrar(AlertaCaidaCancelada, ahora, alerta_id=alerta.identificador)
+        return alerta.identificador
 
     # ---------------------------------------------------------------- háptica
     def solicitar_gesto_haptico(self, patron: PatronHaptico, solicitado_por: str, ahora: datetime) -> str:
