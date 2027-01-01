@@ -28,39 +28,55 @@ const Muestra = ({ tema, elegido }) => {
   );
 };
 
+export const TEMAS_POR_DEFECTO = Object.freeze(Object.keys(MUESTRAS_TEMA));
+
 /**
  * Tarjeta "Estilo de fondo personal" de Figma A4: cuatro círculos de tema y el tema activo.
- * Solo presentación: avisa con onElegir(tema); quien la usa decide cómo guardarlo.
- * @param {{temas: ReadonlyArray<string>, activo: string, onElegir: (tema: string) => void, deshabilitado?: boolean}} props
+ * Solo presentación: avisa con onElegir/onSelect/onChange(tema); quien la usa decide cómo guardarlo.
+ * @param {{temas?: ReadonlyArray<string>, activo?: string, value?: string, onElegir?: (tema: string) => void, onSelect?: (tema: string) => void, onChange?: (tema: string) => void, deshabilitado?: boolean}} props
  */
-export const SelectorTemaFondo = ({ temas, activo, onElegir, deshabilitado = false }) => (
-  <View style={styles.tarjeta}>
-    <Typography variant="h1" color="#163C36" style={styles.titulo}>Estilo de fondo personal</Typography>
-    <Typography variant="micro" color="#365A54" style={styles.activo}>{`Activo: ${activo}`}</Typography>
-    <View style={styles.fila}>
-      {temas.map((tema) => {
-        const elegido = tema === activo;
-        const [primera, ...resto] = tema.split(' ');
-        return (
-          <Pressable
-            key={tema}
-            onPress={() => onElegir(tema)}
-            disabled={deshabilitado}
-            accessibilityRole="radio"
-            accessibilityLabel={`Tema ${tema}`}
-            accessibilityState={{ selected: elegido, disabled: deshabilitado }}
-            style={({ pressed }) => [styles.opcion, pressed && styles.presionado]}
-          >
-            <Muestra tema={tema} elegido={elegido} />
-            <Typography variant="micro" color="#163C36" align="center" style={styles.nombre}>
-              {`${primera}\n${resto.join(' ')}`}
-            </Typography>
-          </Pressable>
-        );
-      })}
+export const SelectorTemaFondo = ({
+  temas = TEMAS_POR_DEFECTO,
+  activo,
+  value,
+  onElegir,
+  onSelect,
+  onChange,
+  deshabilitado = false,
+}) => {
+  const listaTemas = Array.isArray(temas) && temas.length > 0 ? temas : TEMAS_POR_DEFECTO;
+  const temaActivo = activo ?? value ?? TEMAS_POR_DEFECTO[0];
+  const manejarSeleccion = onElegir ?? onSelect ?? onChange;
+
+  return (
+    <View style={styles.tarjeta}>
+      <Typography variant="h1" color="#163C36" style={styles.titulo}>Estilo de fondo personal</Typography>
+      <Typography variant="micro" color="#365A54" style={styles.activo}>{`Activo: ${temaActivo}`}</Typography>
+      <View style={styles.fila}>
+        {listaTemas.map((tema) => {
+          const elegido = tema === temaActivo;
+          const [primera, ...resto] = tema.split(' ');
+          return (
+            <Pressable
+              key={tema}
+              onPress={() => manejarSeleccion?.(tema)}
+              disabled={deshabilitado}
+              accessibilityRole="radio"
+              accessibilityLabel={`Tema ${tema}`}
+              accessibilityState={{ selected: elegido, disabled: deshabilitado }}
+              style={({ pressed }) => [styles.opcion, pressed && styles.presionado]}
+            >
+              <Muestra tema={tema} elegido={elegido} />
+              <Typography variant="micro" color="#163C36" align="center" style={styles.nombre}>
+                {`${primera}\n${resto.join(' ')}`}
+              </Typography>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
-  </View>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   tarjeta: {
