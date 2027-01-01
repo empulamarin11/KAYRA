@@ -8,3 +8,6 @@ __pycache__/
 *.sqlite3
 .env
 .DS_Store
+# Respaldos locales de base de datos SQLite
+*.bak
+backend-python/kayra.db.bak
