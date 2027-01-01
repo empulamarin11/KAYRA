@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { MapPin, Watch, WifiOff } from 'lucide-react-native';
+import { LocateFixed, MapPin, Watch, WifiOff } from 'lucide-react-native';
 import { colors, getViewportFormat } from '../../../infrastructure/theme/tokens.js';
 import { geocercaParaRuta } from '../../../infrastructure/api/safetyApiClient.js';
 import { useKayraStore } from '../../../infrastructure/storage/useKayraStore.js';
@@ -19,6 +19,7 @@ import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
 import { useGeofences } from '../../hooks/useGeofences.js';
 import { usePortadoraActiva } from '../../hooks/usePortadoraActiva.js';
 import { useRutaSegura } from '../../hooks/useRutaSegura.js';
+import { useGpsTelefono } from '../../hooks/useGpsTelefono.js';
 
 /** Colores y medidas del Figma A2 · Mi ruta segura (nodo 1:1807). */
 const FIGMA = Object.freeze({
@@ -45,6 +46,7 @@ export const CarrierRouteScreen = () => {
   const banner = useAvisoNuevo();
   const setBanner = useKayraStore((s) => s.setBanner);
   const { ruta: rutaConsultada, recorrido, error } = useRutaSegura();
+  const gps = useGpsTelefono();
   const { portadoraId } = usePortadoraActiva();
   const { zonas, sonDemo } = useGeofences(portadoraId);
   // Si la Portadora ya configuró sus zonas, el mapa muestra esas y no las de demostración.
@@ -111,16 +113,32 @@ export const CarrierRouteScreen = () => {
   );
 
   // No están en Figma: en el teléfono quedan debajo de la primera vista, al deslizar.
+  const textoGps = {
+    buscando: 'Buscando GPS del celular…',
+    activo: gps.precisionMetros != null ? `GPS del celular en vivo · ±${Math.round(gps.precisionMetros)} m` : 'GPS del celular en vivo',
+    sin_permiso: 'Permite la ubicación para usar el GPS',
+    error: 'No se pudo leer el GPS · toca para reintentar',
+  }[gps.fase] ?? 'Usar el GPS de mi celular';
   const accesos = (
-    <View style={styles.accesos}>
-      <BotonClaro etiqueta="Configurar mis zonas" onPress={() => router.push('/(carrier)/geofences')} estilo={styles.acceso}>
-        <MapPin size={16} color={colors.primaryTeal} />
-        <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mis zonas</TextoFigma>
+    <View style={styles.bloqueAccesos}>
+      <BotonClaro
+        etiqueta={gps.activo ? 'Apagar el GPS del celular' : 'Usar el GPS de mi celular'}
+        onPress={gps.alternar}
+        estilo={[styles.acceso, styles.gps, gps.activo && styles.gpsActivo]}
+      >
+        <LocateFixed size={16} color={gps.activo ? colors.white : colors.primaryTeal} />
+        <TextoFigma talla={14} fuerte color={gps.activo ? colors.white : colors.primaryTeal}>{textoGps}</TextoFigma>
       </BotonClaro>
-      <BotonClaro etiqueta="Ver estado de mi pulsera" onPress={() => router.push('/(carrier)/hardware')} estilo={styles.acceso}>
-        <Watch size={16} color={colors.primaryTeal} />
-        <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mi pulsera</TextoFigma>
-      </BotonClaro>
+      <View style={styles.accesos}>
+        <BotonClaro etiqueta="Configurar mis zonas" onPress={() => router.push('/(carrier)/geofences')} estilo={styles.acceso}>
+          <MapPin size={16} color={colors.primaryTeal} />
+          <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mis zonas</TextoFigma>
+        </BotonClaro>
+        <BotonClaro etiqueta="Ver estado de mi pulsera" onPress={() => router.push('/(carrier)/hardware')} estilo={styles.acceso}>
+          <Watch size={16} color={colors.primaryTeal} />
+          <TextoFigma talla={14} fuerte color={colors.primaryTeal}>Mi pulsera</TextoFigma>
+        </BotonClaro>
+      </View>
     </View>
   );
 
@@ -160,7 +178,10 @@ const styles = StyleSheet.create({
   error: { marginBottom: 13 },
   botonSuave: { height: 60, marginBottom: 14, borderRadius: 28, justifyContent: 'center', paddingLeft: 20, backgroundColor: FIGMA.botonSuave },
   iconoBoton: { position: 'absolute', left: 13, top: 15 },
-  accesos: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  bloqueAccesos: { marginTop: 14, gap: 10 },
+  accesos: { flexDirection: 'row', gap: 10 },
+  gps: { flex: 0, justifyContent: 'center' },
+  gpsActivo: { backgroundColor: colors.primaryTeal },
   masOpciones: { paddingHorizontal: 20, paddingBottom: 24 },
   acceso: { flex: 1, flexDirection: 'row', gap: 8 },
   presionado: { opacity: 0.85, transform: [{ scale: 0.99 }] },

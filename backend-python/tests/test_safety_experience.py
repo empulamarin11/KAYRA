@@ -457,8 +457,11 @@ def test_publicador_avisa_tambien_a_la_cuidadora_vinculada(monkeypatch):
     async def buscar(portadora_id):
         return ["FAM-3018"] if portadora_id == "RKY-7429" else []
 
+    async def sin_codigo(portadora_id):
+        return None
+
     monkeypatch.setattr(modulo_router.ws_manager, "broadcast_to_pair", broadcast_falso)
-    publicador = modulo_router.PublicadorWebSocketSafety(buscar_cuidadoras=buscar)
+    publicador = modulo_router.PublicadorWebSocketSafety(buscar_cuidadoras=buscar, buscar_codigo=sin_codigo)
     ahora = datetime.now(timezone.utc)
     eventos = [
         AlertaCaidaDetectada(capsula_id="RKY-7429", portadora_id="RKY-7429", ocurrido_en=ahora, alerta_id="ALR-1", pico_g=3.2),
@@ -503,13 +506,18 @@ def test_publicador_avisa_a_todas_las_cuidadoras_de_las_cuentas_nuevas(monkeypat
     async def buscar(portadora_id):
         return ["uuid-mama", "uuid-tia"]
 
+    async def codigo(portadora_id):
+        return "KRY-1111"
+
     monkeypatch.setattr(modulo_router.ws_manager, "broadcast_to_pair", broadcast_falso)
     monkeypatch.setattr(modulo_router.ws_manager, "send_to_id", directo_falso)
-    publicador = modulo_router.PublicadorWebSocketSafety(buscar_cuidadoras=buscar)
+    publicador = modulo_router.PublicadorWebSocketSafety(buscar_cuidadoras=buscar, buscar_codigo=codigo)
     ahora = datetime.now(timezone.utc)
     asyncio.run(publicador.publicar([BotonPanicoActivado(capsula_id="uuid-cami", portadora_id="uuid-cami", ocurrido_en=ahora, alerta_id="ALR-9")]))
     assert pares[0]["carrier_id"] == "uuid-cami" and pares[0]["caregiver_id"] == "uuid-mama"
     assert directos[0][0] == "uuid-tia" and directos[0][1]["type"] == "rikuy.BotonPanicoActivado"
+    # La pulsera escucha en /ws/KRY-1111 (el código de la cuenta): también recibe el evento.
+    assert directos[1][0] == "KRY-1111"
 
 
 def test_cuentas_nuevas_vinculo_y_codigo_de_pulsera(api):
@@ -532,3 +540,21 @@ def test_cuentas_nuevas_vinculo_y_codigo_de_pulsera(api):
     # La pulsera configurada con el código guarda la cápsula con el id de la cuenta.
     api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "carrier_id": "KRY-1111", "reading_id": "K-1"})
     assert api.get(f"/rikuy/capsulas/{camila}").status_code == 200
+    assert asyncio.run(modulo_router.codigo_de_cuenta(camila)) == "KRY-1111"
+    # Mamá puede mandar un gesto usando el código de la pulsera.
+    envio = api.post("/rikuy/gestos", json={"gesto": "ABRAZO", "remitente_id": mama, "capsula_id": "KRY-1111"})
+    assert envio.status_code == 202
+
+
+def test_gps_del_celular_y_pulsera_se_combinan(api):
+    """El celular manda la posición real; la pulsera, pulso y batería. Ninguno borra lo del otro."""
+    api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "P-1", "location_source": "respaldo_configurado"})
+    celular = {"carrier_id": "RKY-7429", "reading_id": "T-1", "latitude": -0.2105, "longitude": -78.489,
+               "location_source": "telefono", "location_accuracy_m": 6}
+    sensores = api.post("/rikuy/telemetria", json=celular).json()["capsula"]["sensores"]
+    assert sensores["coordenada"]["origen"] == "telefono" and sensores["coordenada"]["es_respaldo"] is False
+    assert sensores["frecuencia_cardiaca"]["valor"] == 78 and sensores["bateria"]["valor"] == 80
+    # La pulsera vuelve a mandar su punto de respaldo: el mapa sigue mostrando el GPS del celular.
+    sensores = api.post("/rikuy/telemetria", json={**PAYLOAD_FIRMWARE, "reading_id": "P-2", "heart_rate_bpm": 90,
+                                                   "location_source": "respaldo_configurado"}).json()["capsula"]["sensores"]
+    assert sensores["coordenada"]["origen"] == "telefono" and sensores["frecuencia_cardiaca"]["valor"] == 90
