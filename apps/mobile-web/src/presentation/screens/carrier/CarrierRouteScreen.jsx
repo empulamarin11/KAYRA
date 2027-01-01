@@ -11,6 +11,7 @@ import { IconoCambio, IconoPunto } from '../../components/atoms/IconosFigma.jsx'
 import { LogoAcceso } from '../../components/atoms/LogoAcceso.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
+import { AvisoRetornoAsistente } from '../../components/molecules/AvisoRetornoAsistente.jsx';
 import { TextoFigma } from '../../components/molecules/AccesoUI.jsx';
 import { FondoCurvas } from '../../components/organisms/FondoCurvas.jsx';
 import { RutaSeguraMap } from '../../components/organisms/RutaSeguraMap.jsx';
@@ -18,6 +19,7 @@ import { MarcoFigma, useBordesFigma } from '../../components/atoms/MarcoFigma.js
 import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
 import { useGeofences } from '../../hooks/useGeofences.js';
 import { usePortadoraActiva } from '../../hooks/usePortadoraActiva.js';
+import { useRetornoAsistente } from '../../hooks/useRetornoAsistente.js';
 import { useRutaSegura } from '../../hooks/useRutaSegura.js';
 import { useGpsTelefono } from '../../hooks/useGpsTelefono.js';
 
@@ -60,11 +62,13 @@ export const CarrierRouteScreen = () => {
   const setStealthVisible = useKayraStore((s) => s.setStealthModeVisible);
   const switchRoleView = useKayraStore((s) => s.switchRoleView);
   const [avisoEnviado, setAvisoEnviado] = useState(false);
+  const retorno = useRetornoAsistente();
   const sinSenal = Boolean(ruta?.continuidad?.sinSenal);
 
   const avisarCuidadora = async () => {
     await sendCareRequest('accompany_route');
     setAvisoEnviado(true);
+    retorno.programar('route');
   };
 
   const cambiarRol = async () => {
@@ -82,6 +86,8 @@ export const CarrierRouteScreen = () => {
         <TextoFigma talla={11} alto={14} fuerte color={colors.primaryTeal}>Cambiar vista de rol</TextoFigma>
         <IconoCambio color={colors.primaryTeal} />
       </BotonClaro>
+
+      {retorno.activo ? <AvisoRetornoAsistente onVolver={retorno.volver} /> : null}
 
       <RutaSeguraMap ruta={ruta} recorrido={recorrido} nombrePortadora={nombrePortadora} esDemostracion={sonDemo && !ruta?.enVivo} estilo={[styles.mapa, esTelefono && styles.mapaTelefono]} />
 
