@@ -9,11 +9,13 @@ import { IconoCambio } from '../../components/atoms/IconosFigma.jsx';
 import { LogoAcceso } from '../../components/atoms/LogoAcceso.jsx';
 import { TituloFigma } from '../../components/atoms/TituloFigma.jsx';
 import { AlertBanner } from '../../components/molecules/AlertBanner.jsx';
+import { AvisoRetornoAsistente } from '../../components/molecules/AvisoRetornoAsistente.jsx';
 import { BotonSuave, FIGMA_ACCESO, TarjetaAcceso, TextoFigma } from '../../components/molecules/AccesoUI.jsx';
 import { ActiveRequestCard } from '../../components/organisms/ActiveRequestCard.jsx';
 import { FondoAcceso } from '../../components/organisms/FondoAcceso.jsx';
 import { MarcoFigma, useBordesFigma } from '../../components/atoms/MarcoFigma.jsx';
 import { useAvisoNuevo } from '../../hooks/useAvisoNuevo.js';
+import { useRetornoAsistente } from '../../hooks/useRetornoAsistente.js';
 
 const COLORES_FONDO = ['#EEFDF7', '#F2FBF9', '#F6F9E3'];
 const EVENTOS_VISIBLES = 3;
@@ -30,6 +32,7 @@ export const CaregiverRequestsScreen = () => {
     const switchRoleView = useKayraStore((s) => s.switchRoleView);
     const { carrier, caregiver, care_requests: solicitudes, timeline } = useKayraStore((s) => s.snapshot);
     const acceptCareRequest = useKayraStore((s) => s.acceptCareRequest);
+    const retorno = useRetornoAsistente();
     const [altoVisible, setAltoVisible] = useState(0);
     const [avisoLlamada, setAvisoLlamada] = useState(null);
 
@@ -43,8 +46,13 @@ export const CaregiverRequestsScreen = () => {
         const puedeMarcar = Boolean(telefono) && Platform.OS !== 'web';
         // "En llamada" solo si la app abre la llamada; si no, la solicitud queda en atención.
         const estado = puedeMarcar ? 'in_call' : 'accepted';
-        if (actual && actual.status !== estado)
-            void acceptCareRequest(actual, estado);
+        if (actual && actual.status !== estado) {
+            void Promise.resolve(acceptCareRequest(actual, estado)).finally(() => {
+                if (puedeMarcar) retorno.programar('requests');
+            });
+        } else if (puedeMarcar) {
+            retorno.programar('requests');
+        }
         if (!puedeMarcar) {
             setAvisoLlamada(telefono
                 ? `Marca el ${telefono} desde tu teléfono.`
@@ -71,7 +79,7 @@ export const CaregiverRequestsScreen = () => {
     };
     const atender = (solicitud) => {
         setAvisoLlamada(null);
-        void acceptCareRequest(solicitud, 'completed');
+        void Promise.resolve(acceptCareRequest(solicitud, 'completed')).finally(() => retorno.programar('requests'));
     };
 
     const contenido = (
@@ -94,6 +102,8 @@ export const CaregiverRequestsScreen = () => {
                     <TextoFigma>{total === 1 ? '1 activa' : `${total} activas`}</TextoFigma>
                 </View>
             </View>
+
+            {retorno.activo ? <AvisoRetornoAsistente onVolver={retorno.volver} /> : null}
 
             <ActiveRequestCard
                 tipo="llamada"

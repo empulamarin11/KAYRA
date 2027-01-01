@@ -7,6 +7,21 @@ const REINTENTO_RED_MS = 1500;
 const IDIOMA_PRINCIPAL = 'es-EC';
 const IDIOMA_RESPALDO = 'es-ES';
 
+let wakeWordPausadoPorGrabacion = false;
+const listenersPausaWakeWord = new Set();
+
+/**
+ * Pausa o reanuda la escucha continua del wake word en Web mientras otra pantalla
+ * (p. ej. UserHomeScreen con expo-audio) usa el micrófono, sin tocar useKayraStore.
+ * @param {boolean} pausado
+ */
+export const pausarWakeWordPorGrabacion = (pausado) => {
+  const siguiente = Boolean(pausado);
+  if (wakeWordPausadoPorGrabacion === siguiente) return;
+  wakeWordPausadoPorGrabacion = siguiente;
+  listenersPausaWakeWord.forEach((listener) => listener(siguiente));
+};
+
 export const FRASES_WAKE_WORD_OKEY_KAYRA = Object.freeze([
   'okey kayra',
   'ok kayra',
@@ -92,6 +107,21 @@ export const useWakeWordOkeyKayra = (opciones = {}) => {
     return 'manual';
   });
 
+  const [pausadoPorGrabacion, setPausadoPorGrabacion] = useState(
+    () => wakeWordPausadoPorGrabacion,
+  );
+
+  useEffect(() => {
+    const actualizar = (valor) => setPausadoPorGrabacion(valor);
+    listenersPausaWakeWord.add(actualizar);
+    setPausadoPorGrabacion(wakeWordPausadoPorGrabacion);
+    return () => {
+      listenersPausaWakeWord.delete(actualizar);
+    };
+  }, []);
+
+  const escuchaActiva = enabled && !pausadoPorGrabacion;
+
   const onWakeWordRef = useRef(onWakeWord);
   const lastWakeAtRef = useRef(0);
 
@@ -107,7 +137,7 @@ export const useWakeWordOkeyKayra = (opciones = {}) => {
       if (Platform.OS !== 'web' && nativeEngine?.start) {
         setIsSupported(true);
         setMode('native');
-        if (!enabled) {
+        if (!escuchaActiva) {
           setIsListening(false);
           return undefined;
         }
@@ -158,7 +188,7 @@ export const useWakeWordOkeyKayra = (opciones = {}) => {
     setIsSupported(true);
     setMode('web-speech');
 
-    if (!enabled) {
+    if (!escuchaActiva) {
       setIsListening(false);
       return undefined;
     }
@@ -353,7 +383,7 @@ export const useWakeWordOkeyKayra = (opciones = {}) => {
       recognition.onend = null;
       detenerReconocimientoSilencioso(true);
     };
-  }, [enabled, cooldownMs, nativeEngine]);
+  }, [escuchaActiva, cooldownMs, nativeEngine]);
 
   return {
     isListening,
