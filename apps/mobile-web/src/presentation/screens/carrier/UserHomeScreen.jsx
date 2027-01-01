@@ -12,6 +12,7 @@ import { BadgePill } from '../../components/atoms/BadgePill.jsx';
 import { Typography } from '../../components/atoms/Typography.jsx';
 import { HeaderGreeting } from '../../components/molecules/HeaderGreeting.jsx';
 import { EmotionGestureOverlay } from '../../components/organisms/EmotionGestureOverlay.jsx';
+import { pausarWakeWordPorGrabacion } from '../../hooks/useWakeWordOkeyKayra.js';
 
 const FRASES_DIARIAS = [
     'Hoy es un buen día para ir con calma, un paso a la vez. ✨',
@@ -279,6 +280,13 @@ export const UserHomeScreen = () => {
             activo = false;
         };
     }, [cargarNotificaciones]);
+
+    useEffect(() => {
+        pausarWakeWordPorGrabacion(faseVoz !== 'idle');
+        return () => {
+            pausarWakeWordPorGrabacion(false);
+        };
+    }, [faseVoz]);
 
     useEffect(() => {
         return () => {
